@@ -3,7 +3,8 @@
 # Streaming Services stopped when running on the Q2 itself.
 set -eu
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[ "$#" -eq 1 ] || fail 'Usage: sh .snapify/install.sh /path/to/card'
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || fail 'Usage: sh .snapify/install.sh /path/to/card [--reapply]'
+[ "${2:-}" = "" ] || [ "$2" = --reapply ] || fail 'Unknown installation option'
 root=$(CDPATH= cd -- "$1" && pwd)
 app="$root/.snapify"
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -12,7 +13,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 for file in q2-snapify spotify-run run q2app; do
     [ -s "$app/$file" ] || fail "Missing package file: $file"
 done
-if [ "$root" = /mnt/mmc ] && [ -f /tmp/q2-librespot ] && kill -0 "$(cat /tmp/q2-librespot)" 2>/dev/null; then
+if [ "${2:-}" != --reapply ] && [ "$root" = /mnt/mmc ] && [ -f /tmp/q2-librespot ] && kill -0 "$(cat /tmp/q2-librespot)" 2>/dev/null; then
     fail 'Stop Streaming Services before installing Snapify.'
 fi
 backup="$app/spotify-backup"
@@ -33,6 +34,18 @@ fi
 for file in librespot run aplay.sh; do
     [ -s "$backup/$file" ] || fail "Incomplete original Spotify backup: $file. Nothing installed."
 done
+if command -v sha256sum >/dev/null 2>&1; then
+    checksum=sha256sum
+elif command -v shasum >/dev/null 2>&1; then
+    checksum='shasum -a 256'
+else
+    fail 'A SHA-256 tool is required to verify the original Spotify backup.'
+fi
+if [ -f "$backup/manifest.sha256" ]; then
+    (cd "$backup" && $checksum -c manifest.sha256 >/dev/null) || fail 'Original Spotify backup checksum failed. Nothing installed.'
+else
+    (cd "$backup" && $checksum librespot run aplay.sh > manifest.sha256.next && mv manifest.sha256.next manifest.sha256)
+fi
 cp "$backup/librespot" "$app/q2-catalog.next"
 chmod 755 "$app/q2-catalog.next"
 mv "$app/q2-catalog.next" "$app/q2-catalog"
@@ -42,4 +55,4 @@ mv "$root/.spotify/run.next" "$root/.spotify/run"
 : > "$root/.spotify/snapify-adapter"
 printf '%s\n' 'Installed Snapify. Original Spotify files are backed up in .snapify/spotify-backup.' \
     'Safely eject the card. Open Library > Apps > Snapify Setup to configure Encore.' \
-    'After selecting a backend, stop Streaming Services and reopen Spotify.'
+    'Open Spotify once after installation. Later backend changes apply inside the adapter.'

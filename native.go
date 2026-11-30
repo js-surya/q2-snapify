@@ -8,7 +8,10 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/js-surya/q2-snapify/internal/q2spot"
@@ -21,6 +24,9 @@ type nativeView struct {
 	Track, Title, Artist, Album, Cover, Server, ID string
 	Position, Duration                             int
 	Playing                                        bool
+	Local                                          bool
+	Audio                                          playbackOptions
+	AutoFallback                                   bool
 }
 
 func appRequest(ctx context.Context, op string, args ...string) (q2spot.Reply, error) {
@@ -100,13 +106,23 @@ func nativeBrowse(ctx context.Context, op string, args []string) q2spot.Reply {
 }
 
 func runNative(ctx context.Context) error {
-	if s, err := load("/mnt/mmc/.snapify/settings.json"); err == nil && s.EncoreURL != "" {
-		if !catalogInstalled() {
-			return errors.New("Original Spotify browsing backend is missing")
-		}
-		go runCatalog(ctx)
+	// Claim ownership before unlinking any sockets or starting a catalog child.
+	// Firmware may reopen Spotify while an earlier launch is still running.
+	lock, err := os.OpenFile("/tmp/q2-snapify-native.lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
 	}
-
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil
+		}
+		return err
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	if !catalogInstalled() {
+		return errors.New("Original Spotify browsing backend is missing")
+	}
 	os.Remove(nativeSocket)
 	sock, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: nativeSocket, Net: "unixgram"})
 	if err != nil {
@@ -114,6 +130,11 @@ func runNative(ctx context.Context) error {
 	}
 	defer sock.Close()
 	defer os.Remove(nativeSocket)
+	if err := atomicWrite("/tmp/q2-librespot", []byte(strconv.Itoa(os.Getpid())+"\n")); err != nil {
+		return err
+	}
+	defer os.Remove("/tmp/q2-librespot")
+	go runCatalog(ctx)
 	commands := make(chan string, 16)
 	go func() {
 		var b [64]byte
@@ -138,6 +159,11 @@ func runNative(ctx context.Context) error {
 	var view nativeView
 	var covered string
 	var pausedLocally bool
+	var currentOutput audioRoute
+	var currentServer, currentID string
+	var outputProblem string
+	var reportMu sync.Mutex
+	var report streamReport
 	stopAudio := func() {
 		if cancelAudio != nil {
 			cancelAudio()
@@ -162,9 +188,20 @@ func runNative(ctx context.Context) error {
 			done = nil
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Snapify audio:", err)
+				var network *net.OpError
+				if view.AutoFallback && (errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+					_, _ = appRequest(ctx, "native-fallback", trackURI(view.Track), strconv.Itoa(view.Position))
+				}
 			}
 			writeNativeState(view, false, covered == view.Track)
 		case cmd := <-commands:
+			if localBackend() {
+				stopAudio()
+				if err := localControl(cmd); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
+				continue
+			}
 			op := ""
 			switch cmd {
 			case "s":
@@ -186,11 +223,14 @@ func runNative(ctx context.Context) error {
 				pausedLocally = false
 				op = "resume"
 			case "n":
+				stopAudio()
 				op = "next"
 			case "b":
+				stopAudio()
 				op = "previous"
 			default:
 				if strings.HasPrefix(cmd, "S") {
+					stopAudio()
 					_, err := appRequest(ctx, "native-seek", strings.TrimPrefix(cmd, "S"))
 					if err != nil {
 						fmt.Fprintln(os.Stderr, err)
@@ -216,13 +256,16 @@ func runNative(ctx context.Context) error {
 			r, err := appRequest(ctx, "native-state")
 			if err != nil || len(r.Rows) == 0 {
 				stopAudio()
+				if view.AutoFallback && !view.Local && view.Playing && view.Track != "" {
+					_, _ = appRequest(ctx, "native-fallback", trackURI(view.Track), strconv.Itoa(view.Position))
+				}
 				writeNativeState(nativeView{}, false, false)
 				continue
 			}
 			if err = json.Unmarshal([]byte(r.Rows[0].Context), &view); err != nil {
 				continue
 			}
-			if !view.Playing {
+			if !view.Playing || view.Local {
 				stopAudio()
 				pausedLocally = false
 			}
@@ -234,13 +277,47 @@ func runNative(ctx context.Context) error {
 				}
 			}
 			active := view.Playing && !pausedLocally
-			writeNativeState(view, active, covered == view.Track)
-			if active && cancelAudio == nil && view.Server != "" {
+			route, routeErr := readAudioRoute(nativeOutputPath)
+			route.options = view.Audio.normalized()
+			if routeErr != nil {
+				stopAudio()
+				if outputProblem != routeErr.Error() {
+					fmt.Fprintln(os.Stderr, "Snapify output:", routeErr)
+					outputProblem = routeErr.Error()
+				}
+				writeNativeState(view, false, covered == view.Track)
+				continue
+			}
+			outputProblem = ""
+			if cancelAudio != nil && (!route.sameDestination(currentOutput) || view.Server != currentServer || view.ID != currentID) {
+				stopAudio()
+			}
+			rendered := view
+			if active && !view.Local {
+				reportMu.Lock()
+				latency := report.DelayMS
+				if report.Chunks == 0 {
+					latency = route.options.BufferMS
+				}
+				telemetry, _ := json.Marshal(report)
+				reportMu.Unlock()
+				rendered.Position = max(0, min(view.Duration, view.Position-latency-route.options.SyncOffsetMS))
+				if atomicWrite("/tmp/q2-snapify.audio.json", telemetry) == nil {
+					os.Chmod("/tmp/q2-snapify.audio.json", 0644) // playback format/timing only
+				}
+			}
+			writeNativeState(rendered, active, covered == view.Track)
+			if active && !view.Local && cancelAudio == nil && view.Server != "" {
+				currentOutput = route
+				currentServer, currentID = view.Server, view.ID
+				reportMu.Lock()
+				report = streamReport{}
+				reportMu.Unlock()
 				audioCtx, cancel := context.WithCancel(ctx)
 				cancelAudio = cancel
 				result := make(chan error, 1)
 				done = result
-				go func(v nativeView) {
+				go func(v nativeView, route audioRoute) {
 					// The firmware observes the playing state and releases its PCM before this opens it.
 					select {
 					case <-time.After(650 * time.Millisecond):
@@ -248,13 +325,18 @@ func runNative(ctx context.Context) error {
 						result <- audioCtx.Err()
 						return
 					}
-					result <- (client{v.Server, v.ID}).stream(audioCtx, false, func(string) {}, func(f format, header []byte) (io.WriteCloser, error) {
-						if b, _ := os.ReadFile("/tmp/q2-librespot.out"); len(strings.Fields(string(b))) > 0 {
-							return nil, errors.New("Select wired headphones for this test build")
+					result <- (client{v.Server, v.ID}).streamWithOptions(audioCtx, false, func(string) {}, func(f format, header []byte) (io.WriteCloser, error) {
+						selected, err := readAudioRoute(nativeOutputPath)
+						if err != nil {
+							return nil, err
 						}
-						return openAudio(audioCtx, "plughw:0,0", f, header)
-					})
-				}(view)
+						selected.options = route.options
+						if !route.sameDestination(selected) {
+							return nil, errors.New("audio output changed while starting playback")
+						}
+						return openAudio(audioCtx, selected, f, header)
+					}, streamOptions{BufferMS: route.options.BufferMS, Report: func(r streamReport) { reportMu.Lock(); report = r; reportMu.Unlock() }})
+				}(view, route)
 			}
 		}
 	}

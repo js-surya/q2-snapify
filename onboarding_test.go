@@ -1,0 +1,72 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestPhoneSetupRejectsCrossOriginAndConsumesLinkOnce(t *testing.T) {
+	const host = "192.168.10.2:8888"
+	saved := 0
+	h := setupHandler(host, "one-use-secret", func(endpoint, token, server string) error {
+		if endpoint != "wss://encore.example/" || token != "private-test-token" || server != "encore.example:1704" {
+			t.Fatal("wrong setup values")
+		}
+		saved++
+		return nil
+	}, nil)
+	form := url.Values{"encore": {"wss://encore.example/"}, "token": {"private-test-token"}, "snapcast": {"encore.example"}}
+	request := func(method, path, origin string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if strings.Contains(w.Body.String(), "private-test-token") {
+			t.Fatal("secret was echoed in the response")
+		}
+		return w
+	}
+	if request(http.MethodPost, "/setup/wrong", "").Code != 404 {
+		t.Fatal("unguessable setup path was not enforced")
+	}
+	if request(http.MethodPost, "/setup/one-use-secret", "https://unrelated.example").Code != 403 || saved != 0 {
+		t.Fatal("cross-origin submission reached the save callback")
+	}
+	if w := request(http.MethodGet, "/setup/one-use-secret", ""); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("setup form should be served without caching")
+	}
+	if request(http.MethodPost, "/setup/one-use-secret", "http://"+host).Code != 200 || saved != 1 {
+		t.Fatal("valid setup was not saved exactly once")
+	}
+	if request(http.MethodPost, "/setup/one-use-secret", "").Code != 410 || saved != 1 {
+		t.Fatal("one-use setup link was replayed")
+	}
+}
+
+func TestFailedVaultSaveDoesNotConsumePhoneSetup(t *testing.T) {
+	calls := 0
+	h := setupHandler("127.0.0.1", "test", func(_, _, _ string) error {
+		calls++
+		if calls == 1 {
+			return errors.New("vault unavailable")
+		}
+		return nil
+	}, nil)
+	for _, status := range []int{503, 200} {
+		form := "encore=wss%3A%2F%2Fencore.example%2F&token=test-value&snapcast=encore.example"
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/setup/test", strings.NewReader(form))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("got %d, wanted %d", w.Code, status)
+		}
+	}
+}

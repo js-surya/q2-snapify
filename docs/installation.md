@@ -20,8 +20,8 @@ and Snapcast. This is an independent project, not endorsed by Spotify.
 - [Q2 Vault](https://github.com/js-surya/q2-vault/releases) installed and working.
 - Your own [Encore installation](https://github.com/applied-chaos/encore), paired
   with your Spotify account, with Snapcast enabled under Audio Outputs.
-- Wired headphones. This adapter's Bluetooth and USB output are not implemented
-  and validated for public use.
+- Wired headphones, or Bluetooth headphones for the development branch. The
+  q2-v0.1 release supports wired output only. USB output is unvalidated.
 - A macOS/Linux POSIX shell to run the card installer, or shell access to the Q2
   with Streaming Services stopped. The commands below use macOS card paths;
   replace them with your actual mount path. Windows users need a POSIX shell
@@ -110,8 +110,14 @@ On the Q2, open **Library → Apps → Snapify Setup**:
    the received FLAC sample rate and bit depth.
 4. Confirm the Encore status becomes **Connected**.
 5. Under **Playback backend**, select **Encore / Soloist**.
-6. Use **Streaming → Configuration → Stop Streaming Services**, then reopen
-   **Streaming → Spotify**.
+6. Open **Streaming → Spotify**. On q2-v0.1, first stop Streaming Services.
+   The development branch applies backend changes in place.
+
+The development branch also has **Set up with phone**: scan its QR code on
+the same trusted Wi-Fi and paste the three values into a one-use form. The
+link expires after five minutes and the token goes directly to Q2 Vault.
+Networks with client isolation may block it; manual entry remains available.
+The local form uses HTTP, so use it only on a trusted network.
 
 Use an IP address if your Q2 does not resolve `.local` names. All addresses in
 this guide are examples, not working shared servers. Each user supplies their
@@ -162,8 +168,9 @@ known-good original backup to recover from an incomplete installation.
 
 ## Switch back or uninstall
 
-For temporary local playback, choose **Local Spotify** in Snapify Setup, stop
-Streaming Services, and reopen Spotify. This keeps Snapify installed.
+For temporary local playback, choose **Local Spotify** in Snapify Setup.
+The development branch switches in place. On q2-v0.1, stop Streaming Services
+and reopen Spotify. This keeps Snapify installed.
 
 To restore the original Spotify files, shut down and mount the card, then run:
 
@@ -193,11 +200,16 @@ folder alone does not delete the encrypted credential held by Vault.
 | Cannot reach Encore | Check Q2 Wi-Fi, hostname/port, HTTPS/WSS endpoint and Tailscale route. |
 | Connected but silent | Test the separate Snapcast audio address; ensure Snapcast is enabled and Soloist is paired/playing. |
 | Browsing unavailable | Pair the original Spotify app first; check that the original browsing helper and backup exist. |
-| Old backend still runs | Stop Streaming Services and reopen Spotify after changing modes. |
+| Old backend still runs | On q2-v0.1, stop Streaming Services and reopen Spotify after changing modes. |
+| Retry immediately after opening Spotify | Development builds wait for the catalog helper and guard duplicate launches. Retry once after installing an update; do not start the adapter manually as root. |
 | Loud distorted 24-bit sound | Stop playback and verify the server patch. Do not use the affected stock 24-bit PipeWire source. |
 | Sound from both Q2 and computer | Close the computer's browser audio player; it is a second Snapcast client. |
 
 When reporting a problem, include firmware, Encore and Snapserver versions,
 connection status and audio format. Redact tokens, login/session files,
 `settings.json`, server configuration secrets and private addresses before
-sharing logs or screenshots.
+sharing logs or screenshots. Development builds provide **Maintenance → Run
+diagnostics**, which writes a report without tokens, server addresses or track
+identifiers to `/tmp/q2-snapify-diagnostics.json`. **Re-apply adapter** verifies
+the original backup's checksum before reinstalling the wrapper. It does not
+adopt an App Store update as a new original browsing helper automatically.

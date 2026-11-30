@@ -7,6 +7,15 @@ backup="$root/.snapify/spotify-backup"
 for file in librespot run aplay.sh; do
     [ -s "$backup/$file" ] || fail "Missing original Spotify backup: $file. Nothing restored."
 done
+if [ -f "$backup/manifest.sha256" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then
+        (cd "$backup" && sha256sum -c manifest.sha256 >/dev/null) || fail 'Original Spotify backup checksum failed. Nothing restored.'
+    elif command -v shasum >/dev/null 2>&1; then
+        (cd "$backup" && shasum -a 256 -c manifest.sha256 >/dev/null) || fail 'Original Spotify backup checksum failed. Nothing restored.'
+    else
+        fail 'A SHA-256 tool is required to verify the original Spotify backup.'
+    fi
+fi
 if [ "$root" = /mnt/mmc ] && [ -f /tmp/q2-librespot ] && kill -0 "$(cat /tmp/q2-librespot)" 2>/dev/null; then
     fail 'Stop Streaming Services before restoring Spotify.'
 fi

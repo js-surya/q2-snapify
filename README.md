@@ -13,10 +13,12 @@ client handles Spotify playback and decryption; Snapify receives the resulting
 audio through Encore and Snapcast. Snapify is not affiliated with or endorsed
 by Spotify.
 
-**Early prerelease.** Tested on a physical Shanling Q2 with development Q2 Pod
-firmware and a Raspberry Pi 5 running Encore. Wired-headphone output is tested.
-Bluetooth, USB output, other devices and stock firmware combinations are not
-validated for this release. No firmware patch is installed by Snapify.
+**Development branch.** The published q2-v0.1 release has wired playback only.
+This branch adds Bluetooth and the [userspace improvements](docs/userspace-improvements.md).
+Physical testing uses a Shanling Q2 with development Q2 Pod firmware and a
+Raspberry Pi 5 running Encore. Bluetooth audio was confirmed with Sony WH-1000XM4
+headphones. USB output and stock firmware combinations remain unvalidated.
+No firmware patch is installed by Snapify.
 
 ## Download and setup
 
@@ -26,8 +28,9 @@ server setup ZIP from [Releases](https://github.com/js-surya/q2-snapify/releases
 1. [Install the card app and preserve the original Spotify backend](docs/installation.md).
 2. [Configure Encore, Snapcast and the 44.1 kHz/24-bit server profile](docs/lossless-audio.md).
 3. Enter your own Encore address, control token and Snapcast address in
-   **Library → Apps → Snapify Setup**. Select **Encore / Soloist**, stop
-   Streaming Services, then open **Streaming → Spotify**.
+   **Library → Apps → Snapify Setup**. Select **Encore / Soloist**, then open
+   **Streaming → Spotify**. The q2-v0.1 release requires restarting Streaming
+   Services after a backend change; this development branch switches in place.
 
 The package does not include Spotify logins, API keys, Soloist, a prebuilt
 Encore image or the original librespot binary. You use your own server and
@@ -38,18 +41,22 @@ Spotify installation and preserves the originals for restoration.
 
 - Native Spotify browsing, artwork, track information and playback controls.
 - Playback outside the Spotify screen and with the screen locked.
-- Local Spotify or Encore playback, selected through Snapify Setup.
+- Local Spotify or Encore playback, selected through Snapify Setup or Spotify's
+  Settings → Playback backend while a track is loaded.
+- Bluetooth output through the firmware's existing sink and volume controls.
 - FLAC reception at 16 or 24 bits. The supplied server profile fixes the rate
   at 44.1 kHz; it does not follow source sample-rate changes automatically.
 - Encore connection status, automatic reconnect and Vault-backed token storage.
 
 ## Current limits
 
-- Switching backends requires stopping Streaming Services and reopening Spotify.
-- Selecting an individual playlist track sends its URI; the selected playlist
-  offset/context is not preserved by the current control path.
-- Offline downloads play in Local Spotify mode, not Encore mode.
-- The displayed position can lead the sound by the network/audio buffer delay.
+- Context transfer uses Spotify Connect and is verified before success is reported.
+  Soloist versions that do not retain the playlist fall back to the selected track
+  with an explicit message. See the development notes for testing status.
+- Offline downloads use local playback. Automatic fallback is optional and does
+  not upgrade the local stream to lossless.
+- Position compensation estimates buffering and sink delay. Bluetooth codec and
+  headset latency are not directly measured; a manual sync offset is available.
 - Snapcast synchronisation and behaviour through long network stalls are not
   fully validated. This is not a replacement for a full multiroom Snapclient.
 - Standalone Soloist audio-server setup is described, but direct standalone

@@ -4,6 +4,7 @@ settings.json
 **/q2-catalog
 **/encore-enabled
 **/snapify-adapter
+**/cache/
 *.log
 .DS_Store
 .env

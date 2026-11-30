@@ -22,10 +22,14 @@ FROM ${ENCORE_IMAGE}
 COPY --from=snapserver-build /src/bin/snapserver /usr/bin/snapserver
 COPY 30-snapify-clock.conf /etc/pipewire/pipewire.conf.d/30-snapify-clock.conf
 COPY soloist-sink.conf /etc/pipewire/pipewire.conf.d/10-soloist-sink.conf
+COPY stream16/ /etc/s6-overlay/s6-rc.d/snapify16/
+COPY stream16.bundle /etc/s6-overlay/user-bundles.d/user/contents.d/snapify16
+COPY snapserver16.conf /etc/snapserver16.conf
 LABEL io.snapify.snapcast-source="f12373479243e93a97237592d6a3703539ec41d5" \
       io.snapify.snapcast-patch="pipewire-s24-32-v1" \
       io.snapify.audio-profile="44100:24:2"
 RUN /usr/bin/snapserver --version && ldd /usr/bin/snapserver \
     && ! ldd /usr/bin/snapserver | grep -q 'not found'
 RUN mkdir -p /usr/local/share/snapify \
-    && sha256sum /usr/bin/snapserver > /usr/local/share/snapify/snapserver.sha256
+    && sha256sum /usr/bin/snapserver > /usr/local/share/snapify/snapserver.sha256 \
+    && chmod 755 /etc/s6-overlay/s6-rc.d/snapify16/run

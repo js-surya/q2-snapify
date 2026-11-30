@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -44,17 +45,30 @@ func sendPacket(w io.Writer, kind, id uint16, data []byte) error {
 }
 
 func readPacket(r io.Reader) (uint16, []byte, error) {
-	var header [26]byte
-	if _, err := io.ReadFull(r, header[:]); err != nil {
+	return new(packetReader).read(r)
+}
+
+// One reader belongs to one stream. Audio chunks are consumed before the next
+// read, so their storage can be reused instead of allocated fifty times a second.
+type packetReader struct {
+	header [26]byte
+	body   []byte
+}
+
+func (p *packetReader) read(r io.Reader) (uint16, []byte, error) {
+	if _, err := io.ReadFull(r, p.header[:]); err != nil {
 		return 0, nil, err
 	}
-	n := wire.Uint32(header[22:])
+	n := wire.Uint32(p.header[22:])
 	if n > 1<<20 {
 		return 0, nil, errors.New("oversized Snapcast message")
 	}
-	body := make([]byte, n)
-	_, err := io.ReadFull(r, body)
-	return wire.Uint16(header[:]), body, err
+	if cap(p.body) < int(n) {
+		p.body = make([]byte, n)
+	}
+	p.body = p.body[:n]
+	_, err := io.ReadFull(r, p.body)
+	return wire.Uint16(p.header[:]), p.body, err
 }
 
 func takeString(b []byte) ([]byte, []byte, error) {
@@ -93,6 +107,10 @@ type client struct {
 }
 
 func (c client) stream(ctx context.Context, probe bool, update func(string), start func(format, []byte) (io.WriteCloser, error)) error {
+	return c.streamWithOptions(ctx, probe, update, start, streamOptions{})
+}
+
+func (c client) streamWithOptions(ctx context.Context, probe bool, update func(string), start func(format, []byte) (io.WriteCloser, error), options streamOptions) error {
 	dialer := net.Dialer{Timeout: 5 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", c.addr)
 	if err != nil {
@@ -148,6 +166,7 @@ func (c client) stream(ctx context.Context, probe bool, update func(string), sta
 	var header []byte
 	var muted bool
 	var status string
+	var packets packetReader
 	show := func(text string) {
 		if status != text {
 			status = text
@@ -156,16 +175,22 @@ func (c client) stream(ctx context.Context, probe bool, update func(string), sta
 	}
 	for {
 		conn.SetReadDeadline(time.Now().Add(8 * time.Second))
-		kind, body, err := readPacket(conn)
+		kind, body, err := packets.read(conn)
 		if err != nil {
 			return err
 		}
 		switch kind {
 		case codecMessage:
-			f, header, err = streamFormat(body)
-			if err != nil {
-				return err
+			nextFormat, nextHeader, formatErr := streamFormat(body)
+			if formatErr != nil {
+				return formatErr
 			}
+			if audio != nil && f == nextFormat && bytes.Equal(header, nextHeader) {
+				continue // an identical header does not require closing the PCM
+			}
+			f, header = nextFormat, nextHeader
+			// Codec headers outlive the reused network packet storage.
+			header = append([]byte(nil), header...)
 			show(f.String())
 			if probe {
 				return nil
@@ -201,9 +226,19 @@ func (c client) stream(ctx context.Context, probe bool, update func(string), sta
 				if err != nil {
 					return err
 				}
+				if options.BufferMS > 0 {
+					audio = newQueuedOutput(ctx, audio, f, options)
+				}
 			}
-			if _, err := audio.Write(body[12:]); err != nil {
-				return fmt.Errorf("audio output: %w", err)
+			var writeErr error
+			if buffered, ok := audio.(*queuedOutput); ok {
+				stamp := int64(wire.Uint32(body[:4]))*int64(time.Second) + int64(wire.Uint32(body[4:8]))*int64(time.Microsecond)
+				_, writeErr = buffered.WriteAt(stamp, body[12:])
+			} else {
+				_, writeErr = audio.Write(body[12:])
+			}
+			if writeErr != nil {
+				return fmt.Errorf("audio output: %w", writeErr)
 			}
 		case errorMessage:
 			return errors.New("Snapcast refused the connection")

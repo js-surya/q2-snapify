@@ -3,3 +3,7 @@
 !snapcast-pipewire-24.patch
 !30-snapify-clock.conf
 !soloist-sink.conf
+!stream16
+!stream16/**
+!stream16.bundle
+!snapserver16.conf

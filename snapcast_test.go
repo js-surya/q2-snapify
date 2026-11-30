@@ -43,18 +43,22 @@ func TestStreamPreservesAudioChunks(t *testing.T) {
 		}
 		sendPacket(conn, codecMessage, 1, append(sized([]byte("flac")), sized(header)...))
 		sendPacket(conn, audioMessage, 2, append(make([]byte, 8), sized(data)...))
+		sendPacket(conn, codecMessage, 3, append(sized([]byte("flac")), sized(header)...))
+		sendPacket(conn, audioMessage, 4, append(make([]byte, 8), sized(data)...))
 	}()
 
 	out := new(testOutput)
 	var status string
+	starts := 0
 	err = (client{listener.Addr().String(), "test"}).stream(ctx, false,
 		func(s string) { status = s }, func(got format, h []byte) (io.WriteCloser, error) {
+			starts++
 			if got != (format{44100, 24, 2}) || !bytes.Equal(header, h) {
 				t.Fatalf("wrong source format: %v", got)
 			}
 			return out, nil
 		})
-	if err != io.EOF || status != "FLAC  44100 Hz  24 bit" || !bytes.Equal(out.Bytes(), data) || !out.closed {
+	if err != io.EOF || status != "FLAC  44100 Hz  24 bit" || !bytes.Equal(out.Bytes(), append(append([]byte(nil), data...), data...)) || !out.closed || starts != 1 {
 		t.Fatalf("unexpected stream state: %q, %v, %x, closed=%v", status, err, out.Bytes(), out.closed)
 	}
 }

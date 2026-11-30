@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"github.com/coder/websocket"
 	"github.com/js-surya/q2-snapify/internal/q2spot"
 	"github.com/js-surya/q2-snapify/internal/vault"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -56,7 +59,9 @@ func (i soloEntity) track() spotifyItem {
 
 type soloEvent struct {
 	Type, Status string
+	IsActive     *bool `json:"is_active"`
 	Item         *soloEntity
+	Context      *soloEntity
 	Position     *struct {
 		MS        float64 `json:"position_ms"`
 		Timestamp float64 `json:"timestamp_ms"`
@@ -78,6 +83,9 @@ type encoreClient struct {
 	repeat                  string
 	problem                 string
 	queue                   []soloEntity
+	contextURI              string
+	active                  bool
+	playMu                  sync.Mutex
 }
 
 func (e *encoreClient) positionNow(now time.Time) int {
@@ -86,8 +94,14 @@ func (e *encoreClient) positionNow(now time.Time) int {
 func (e *encoreClient) apply(event soloEvent, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if event.IsActive != nil {
+		e.active = *event.IsActive
+	}
 	if event.Item != nil {
 		e.item = event.Item.track()
+	}
+	if event.Context != nil {
+		e.contextURI = event.Context.URI
 	}
 	if event.Status != "" {
 		e.position = float64(e.positionNow(now))
@@ -116,6 +130,9 @@ func (e *encoreClient) apply(event soloEvent, now time.Time) {
 	}
 	if event.Type == "playback_state" {
 		e.ready = true
+	}
+	if event.IsActive != nil && !*event.IsActive {
+		e.playing, e.speed = false, 0
 	}
 }
 func encoreToken() (string, error) {
@@ -224,6 +241,15 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 				problem := "Cannot reach Encore. Check Wi-Fi and Tailscale."
 				if response != nil && (response.StatusCode == 401 || response.StatusCode == 403) {
 					problem = "Encore rejected the control token. Update it in Snapify Setup."
+				} else {
+					var dns *net.DNSError
+					var tlsErr *tls.CertificateVerificationError
+					var unknownCA x509.UnknownAuthorityError
+					if errors.As(err, &dns) {
+						problem = "Cannot resolve the Encore host. Check its address and Tailscale DNS."
+					} else if errors.As(err, &tlsErr) || errors.As(err, &unknownCA) {
+						problem = "Encore HTTPS certificate verification failed. Check the Q2 clock and server certificate."
+					}
 				}
 				e.setConnectionProblem(problem)
 			} else {
@@ -231,6 +257,7 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 				e.mu.Lock()
 				e.conn = conn
 				e.ready = false
+				e.active = false
 				e.mu.Unlock()
 				e.setConnectionProblem("")
 				heartbeatCtx, stopHeartbeat := context.WithCancel(ctx)
@@ -269,9 +296,17 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 func (e *encoreClient) command(ctx context.Context, name string, fields map[string]any) error {
 	e.mu.Lock()
 	conn := e.conn
+	active := e.active
 	e.mu.Unlock()
 	if conn == nil {
 		return errors.New(e.status())
+	}
+	// Soloist can accept Play while inactive without taking over the audio.
+	// Browsing through another Connect client may have changed the active device.
+	if name == "play" && !active {
+		if err := e.command(ctx, "activate", nil); err != nil {
+			return err
+		}
 	}
 	if fields == nil {
 		fields = map[string]any{}
@@ -313,7 +348,7 @@ func (e *encoreClient) snapshot(s settings, art *artwork) (nativeView, error) {
 	}
 	i, pos, playing := e.item, e.positionNow(time.Now()), e.playing
 	e.mu.Unlock()
-	v := nativeView{Track: i.ID, Title: i.Name, Artist: i.artist(), Album: i.Album.Name, Duration: i.Duration, Position: pos, Playing: playing, Server: s.Server, ID: s.ID}
+	v := nativeView{Track: i.ID, Title: i.Name, Artist: i.artist(), Album: i.Album.Name, Duration: i.Duration, Position: pos, Playing: playing, Server: s.activeServer(), ID: s.ID}
 	if art != nil {
 		r := q2spot.Row{URI: "encore-cover", Context: i.URI}
 		v.Cover, _ = art.get(nativeCoverKey(r), i.cover(300), 300)
@@ -337,6 +372,11 @@ func (e *encoreClient) browse(ctx context.Context, op string, args []string) q2s
 	case "caps", "capabilities":
 		return reply()
 	case "play":
+		e.playMu.Lock()
+		defer e.playMu.Unlock()
+		if len(args) > 2 && arg(2) != "" && (strings.HasPrefix(arg(0), "spotify:playlist:") || strings.HasPrefix(arg(0), "spotify:album:")) {
+			return e.playContext(ctx, args)
+		}
 		uri := arg(0)
 		if len(args) > 2 && arg(2) != "" {
 			uri = arg(2)
@@ -404,6 +444,9 @@ func (e *encoreClient) browse(ctx context.Context, op string, args []string) q2s
 		return failure("Offline downloads use Local playback mode")
 	case "signout":
 		return failure("Manage the Spotify login in Local playback mode")
+	}
+	if err := catalogReady(ctx, "encore"); err != nil {
+		return failure("Spotify browsing is still starting. Try again.")
 	}
 	r, err := appRequestAt(ctx, catalogSocket, op, args...)
 	if err != nil {

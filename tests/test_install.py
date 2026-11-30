@@ -72,6 +72,14 @@ class CardInstallation(unittest.TestCase):
         self.run_script("install.sh", expected=1)
         self.assertFalse((self.app / "spotify-backup").exists())
 
+    def test_changed_original_backup_is_not_installed_or_restored(self):
+        self.run_script("install.sh")
+        (self.app / "spotify-backup/librespot").write_bytes(b"damaged original")
+        current_launcher = (self.spotify / "run").read_bytes()
+        self.run_script("install.sh", expected=1)
+        self.run_script("restore.sh", expected=1)
+        self.assertEqual((self.spotify / "run").read_bytes(), current_launcher)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,12 +25,16 @@ import (
 const appSocket = "/tmp/q2-snapify.browse.sock"
 
 type settings struct {
-	EncoreURL       string `json:"encore_url,omitempty"`
-	Server          string `json:"server"`
-	ID              string `json:"id"`
-	SpotifyID       string `json:"spotify_client_id,omitempty"`
-	SpotifyRedirect string `json:"spotify_redirect,omitempty"`
-	SpotifyDevice   string `json:"spotify_device,omitempty"`
+	EncoreURL       string          `json:"encore_url,omitempty"`
+	Server          string          `json:"server"`
+	ID              string          `json:"id"`
+	SpotifyID       string          `json:"spotify_client_id,omitempty"`
+	SpotifyRedirect string          `json:"spotify_redirect,omitempty"`
+	SpotifyDevice   string          `json:"spotify_device,omitempty"`
+	FallbackLocal   bool            `json:"fallback_local,omitempty"`
+	Audio           playbackOptions `json:"audio,omitempty"`
+	Server16        string          `json:"server_16,omitempty"`
+	Stream16        bool            `json:"stream_16,omitempty"`
 }
 
 func address(s string) (string, error) {
@@ -138,6 +142,8 @@ func serve(ctx context.Context, path string) error {
 	go encore.run(ctx, spotify.http, path)
 	pairing := &spotifyPairing{client: spotify}
 	defer pairing.stop()
+	phone := new(phoneSetup)
+	defer phone.close()
 	return q2spot.Serve(ctx, appSocket, func(op string, args []string) q2spot.Reply {
 		fail := func(err error) q2spot.Reply {
 			return q2spot.Reply{Status: "error", Message: err.Error()}
@@ -148,7 +154,7 @@ func serve(ctx context.Context, path string) error {
 			mu.Unlock()
 			return fail(err)
 		}
-		if op == "encore-url" || op == "encore-token" || op == "server" || op == "sp-client" || op == "sp-callback" || op == "sp-device" {
+		if op == "encore-url" || op == "encore-token" || op == "server" || op == "server-16" || op == "sp-client" || op == "sp-callback" || op == "sp-device" {
 			defer mu.Unlock()
 			if len(args) != 1 {
 				return failure("Enter a value")
@@ -171,6 +177,13 @@ func serve(ctx context.Context, path string) error {
 				s.EncoreURL = value
 			case "server":
 				s.Server, err = address(value)
+			case "server-16":
+				if value == "" {
+					s.Server16 = ""
+					s.Stream16 = false
+				} else {
+					s.Server16, err = address(value)
+				}
 			case "sp-client":
 				switch {
 				case !clientID(value):
@@ -210,12 +223,90 @@ func serve(ctx context.Context, path string) error {
 			return reply()
 		}
 		mu.Unlock()
+		if op == "native-fallback" {
+			if !s.FallbackLocal || len(args) != 2 || !spotifyURI(args[0]) || !digits(args[1]) {
+				return failure("Automatic local fallback is unavailable")
+			}
+			cached := downloadedTrack(ctx, args[0])
+			if err := useLocalFallback(); err != nil {
+				return fail(err)
+			}
+			operation := "play"
+			if cached {
+				operation = "playdownload"
+			}
+			r := localBrowse(ctx, operation, []string{args[0]})
+			if r.Status != "ok" {
+				return r
+			}
+			until := time.Now().Add(3 * time.Second)
+			for time.Now().Before(until) && ctx.Err() == nil {
+				raw, _ := os.ReadFile(catalogStatePath)
+				v := catalogView(raw, monotonicMS())
+				if v.Playing && v.Track != "" {
+					_ = localControl("S" + args[1])
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			return reply()
+		}
+		if op == "setup-phone" {
+			pairing.stop()
+			err := phone.start(ctx, func(endpoint, token, server string) error {
+				mu.Lock()
+				defer mu.Unlock()
+				current, err := load(path)
+				if err != nil {
+					return err
+				}
+				if err := saveEncoreToken(token); err != nil {
+					return err
+				}
+				current.EncoreURL, current.Server = endpoint, server
+				if err := save(path, current); err != nil {
+					return err
+				}
+				encore.reconnect()
+				return nil
+			})
+			if err != nil {
+				return fail(err)
+			}
+			return reply()
+		}
+		if op == "setup-phone-cancel" {
+			phone.close()
+			return reply()
+		}
+		if op == "sp-in" {
+			phone.close()
+		}
 		if op == "native-browse" {
 			if len(args) == 0 {
 				return failure("Missing Spotify operation")
 			}
+			if args[0] == "album" && len(args) > 1 && strings.HasPrefix(args[1], "snapify:backend") {
+				if mode := consumeBackendAction(args[1]); mode != "" {
+					if err := switchBackend(ctx, mode, s, encore); err != nil {
+						return fail(err)
+					}
+				}
+				return playbackBackendRows()
+			}
+			if localBackend() {
+				r := localBrowse(ctx, args[0], args[1:])
+				if args[0] == "settings" {
+					r = addBackendRow(r)
+				}
+				return r
+			}
 			if s.EncoreURL != "" {
-				return encore.browse(ctx, args[0], args[1:])
+				r := encoreBrowse(ctx, encore, s, args[0], args[1:])
+				if args[0] == "settings" {
+					r = addBackendRow(r)
+				}
+				return r
 			}
 			return nativeAPI(ctx, spotify, s, args[0], args[1:])
 		}
@@ -242,11 +333,24 @@ func serve(ctx context.Context, path string) error {
 			return reply()
 		}
 		if op == "native-state" {
+			if localBackend() {
+				raw, err := os.ReadFile(catalogStatePath)
+				if err != nil {
+					return fail(errors.New("Local Spotify is starting"))
+				}
+				v := catalogView(raw, monotonicMS())
+				v.Audio = s.Audio.normalized()
+				v.AutoFallback = s.FallbackLocal
+				b, _ := json.Marshal(v)
+				return reply(q2spot.Row{Kind: "info", Context: string(b)})
+			}
 			if s.EncoreURL != "" {
 				v, err := encore.snapshot(s, nativeArt)
 				if err != nil {
 					return fail(err)
 				}
+				v.Audio = s.Audio.normalized()
+				v.AutoFallback = s.FallbackLocal
 				b, _ := json.Marshal(v)
 				return reply(q2spot.Row{Kind: "info", Context: string(b)})
 			}
@@ -254,7 +358,7 @@ func serve(ctx context.Context, path string) error {
 			if err != nil {
 				return fail(err)
 			}
-			v := nativeView{Server: s.Server, ID: s.ID}
+			v := nativeView{Server: s.activeServer(), ID: s.ID}
 			if state.Item != nil && state.Device.ID == s.SpotifyDevice {
 				i := *state.Item
 				v.Track = i.ID
@@ -289,26 +393,37 @@ func serve(ctx context.Context, path string) error {
 			return r
 		}
 		switch op {
+		case "maintenance":
+			return reply(action("diagnose", "Test connection and save diagnostics", ""), action("reapply", "Re-apply Spotify adapter", ""))
+		case "diagnose":
+			return diagnose(ctx, s, encore)
+		case "reapply":
+			if err := reapplyAdapter(ctx, "/mnt/mmc"); err != nil {
+				return fail(err)
+			}
+			return q2spot.Reply{Status: "ok", Message: "Adapter restored. App Store replacements take effect next Spotify start."}
 		case "backend":
 			if len(args) != 1 || (args[0] != "local" && args[0] != "encore") {
 				return failure("Choose Local or Encore")
 			}
-			mode := "/mnt/mmc/.snapify/encore-enabled"
-			if args[0] == "encore" {
-				if s.EncoreURL == "" {
-					return failure("Set an Encore WebSocket address first")
-				}
-				if err := atomicWrite(mode, []byte("encore\n")); err != nil {
-					return fail(err)
-				}
-			} else if err := os.Remove(mode); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := switchBackend(ctx, args[0], s, encore); err != nil {
 				return fail(err)
 			}
-			return q2spot.Reply{Status: "ok", Message: "Restart Streaming Services, then reopen Spotify"}
+			return q2spot.Reply{Status: "ok", Message: "Switching playback backend"}
 		case "backend-menu":
-			return reply(action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"))
+			fallback := "off"
+			if s.FallbackLocal {
+				fallback = "on"
+			}
+			return reply(info("Active backend", backendDisplayName()), action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"), action("fallback-toggle", "Auto local fallback: "+fallback, ""))
+		case "fallback-toggle":
+			s.FallbackLocal = !s.FallbackLocal
+			if err := save(path, s); err != nil {
+				return fail(err)
+			}
+			return reply()
 		case "listen":
-			if s.Server == "" {
+			if s.activeServer() == "" {
 				return failure("Set a Snapcast server")
 			}
 			if err := startAudio(); err != nil {
@@ -316,7 +431,7 @@ func serve(ctx context.Context, path string) error {
 			}
 			return reply()
 		case "test":
-			c := client{s.Server, s.ID + "-probe"}
+			c := client{s.activeServer(), s.ID + "-probe"}
 			var status string
 			testCtx, cancel := context.WithTimeout(ctx, 9*time.Second)
 			defer cancel()
@@ -328,16 +443,21 @@ func serve(ctx context.Context, path string) error {
 			time.AfterFunc(250*time.Millisecond, cancel)
 			return q2spot.Reply{Status: "ok"}
 		case "menu":
+			setupRows := []q2spot.Row{action("setup-phone", "Set up from your phone", "")}
+			if phone.active() {
+				setupRows = []q2spot.Row{{Kind: "remote", Title: "Scan to configure Encore"}, action("setup-phone-cancel", "Cancel phone setup", "")}
+			}
 			if s.EncoreURL != "" {
-				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: []q2spot.Row{
+				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: append(setupRows, []q2spot.Row{
 					info("Encore", encore.status()),
 					list("backend-menu", "Playback backend", "", ""),
 					q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Subtitle: s.EncoreURL, Position: s.EncoreURL},
 					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: "Stored in Vault"},
 					list("audio", "Snapcast connection", "", ""),
-				}}
+					list("maintenance", "Maintenance", "", ""),
+				}...)}
 			}
-			return reply(
+			return reply(append(setupRows, []q2spot.Row{
 				info("Playback and browsing", "Open Streaming → Spotify"),
 				list("backend-menu", "Playback backend", "", ""),
 				q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Position: s.EncoreURL},
@@ -345,18 +465,72 @@ func serve(ctx context.Context, path string) error {
 				list("sp-devices", "Spotify Connect device", "", ""),
 				list("sp-settings", "Spotify sign-in", "", ""),
 				list("audio", "Snapcast connection", "", ""),
-			)
+				list("maintenance", "Maintenance", "", ""),
+			}...)...)
 
 		case "audio":
-			label := s.Server
+			label := s.activeServer()
 			if label == "" {
 				label = "Set server address"
 			}
-			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Snapcast server", Subtitle: label, Position: s.Server}}
-			if s.Server != "" {
+			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Primary Snapcast server", Subtitle: s.Server, Position: s.Server},
+				{Kind: "field", URI: "server-16", Title: "16-bit server (optional)", Subtitle: s.Server16, Position: s.Server16}, info("Active stream", label)}
+			rows = append(rows, list("audio-options", "Playback preferences", "", ""))
+			if s.activeServer() != "" {
 				rows = append(rows, action("test", "Test connection", ""))
 			}
 			return reply(rows...)
+		case "audio-options":
+			p := s.Audio.normalized()
+			depth := "Source bit depth"
+			if p.OutputBits == 16 {
+				depth = "16-bit output"
+			}
+			network := "Primary stream"
+			if s.Stream16 {
+				network = "16-bit stream"
+			}
+			return reply(info("Network stream", network), action("stream-depth", "Use primary stream", "primary"), action("stream-depth", "Use 16-bit server stream", "16"), info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
+				action("buffer", "Low latency · 150 ms", "150"), action("buffer", "Balanced · 350 ms", "350"), action("buffer", "High stability · 800 ms", "800"),
+				info("Wired output", depth), action("depth", "Preserve source bit depth", "0"), action("depth", "Use 16-bit output", "16"),
+				info("Headroom", fmt.Sprintf("%d dB", p.TrimDB)), action("trim", "No digital trim", "0"), action("trim", "Headroom · -3 dB", "-3"), action("trim", "Headroom · -6 dB", "-6"),
+				q2spot.Row{Kind: "field", URI: "sync-offset", Title: "Extra sync delay (ms)", Position: strconv.Itoa(p.SyncOffsetMS)})
+		case "buffer", "depth", "trim", "sync-offset":
+			if len(args) != 1 {
+				return failure("Choose a playback preference")
+			}
+			n, err := strconv.Atoi(args[0])
+			valid := err == nil && ((op == "buffer" && (n == 150 || n == 350 || n == 800)) ||
+				(op == "depth" && (n == 0 || n == 16)) || (op == "trim" && (n == 0 || n == -3 || n == -6)) || (op == "sync-offset" && n >= -1000 && n <= 3000))
+			if !valid {
+				return failure("Invalid playback preference")
+			}
+			switch op {
+			case "buffer":
+				s.Audio.BufferMS = n
+			case "depth":
+				s.Audio.OutputBits = n
+			case "trim":
+				s.Audio.TrimDB = n
+			case "sync-offset":
+				s.Audio.SyncOffsetMS = n
+			}
+			if err := save(path, s); err != nil {
+				return fail(err)
+			}
+			return reply()
+		case "stream-depth":
+			if len(args) != 1 || (args[0] != "primary" && args[0] != "16") {
+				return failure("Choose a stream")
+			}
+			if args[0] == "16" && s.Server16 == "" {
+				return failure("Configure the optional 16-bit server address first")
+			}
+			s.Stream16 = args[0] == "16"
+			if err := save(path, s); err != nil {
+				return fail(err)
+			}
+			return reply()
 
 		default:
 			return q2spot.Reply{Status: "unsupported", Message: "Action unavailable"}

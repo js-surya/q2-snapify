@@ -35,10 +35,10 @@ with ZipFile(root / "q2-snapify.zip", "w", ZIP_DEFLATED) as archive:
         archive.writestr(info, path.read_bytes(), ZIP_DEFLATED)
 
 with ZipFile(root / "snapify-server-setup.zip", "w", ZIP_DEFLATED) as archive:
-    for name in ("Dockerfile", "snapcast-pipewire-24.patch", "30-snapify-clock.conf", "soloist-sink.conf", ".dockerignore"):
+    for name in ("Dockerfile", "snapcast-pipewire-24.patch", "30-snapify-clock.conf", "soloist-sink.conf", ".dockerignore", "snapserver16.conf", "stream16.bundle", "stream16/run", "stream16/type", "stream16/dependencies.d/pipewire", "stream16/dependencies.d/wireplumber"):
         archive.write(Path("server/encore") / name, "snapify-server/" + name)
     archive.write("server/encore/compose.snapify.yaml", "compose.snapify.yaml")
-    for name in ("lossless-audio.md", "24-bit-validation.md"):
+    for name in ("lossless-audio.md", "24-bit-validation.md", "userspace-improvements.md"):
         archive.write(Path("docs") / name, name)
     archive.writestr("README.md", "# Snapify server setup\n\nFollow [the setup guide](lossless-audio.md). See [validation results](24-bit-validation.md).\n")
 PY

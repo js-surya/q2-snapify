@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -74,10 +75,12 @@ type coverRecord struct {
 }
 
 type artwork struct {
-	http  *http.Client
-	jobs  chan coverTask
-	mu    sync.Mutex
-	known map[string]coverRecord
+	http     *http.Client
+	jobs     chan coverTask
+	mu       sync.Mutex
+	known    map[string]coverRecord
+	cacheDir string
+	pruned   time.Time
 }
 
 func newArtwork(ctx context.Context, http *http.Client) (*artwork, error) {
@@ -85,6 +88,12 @@ func newArtwork(ctx context.Context, http *http.Client) (*artwork, error) {
 		return nil, err
 	}
 	a := &artwork{http: http, jobs: make(chan coverTask, 32), known: map[string]coverRecord{}}
+	if executable, err := os.Executable(); err == nil && filepath.Base(filepath.Dir(executable)) == ".snapify" {
+		cache := filepath.Join(filepath.Dir(executable), "cache", "artwork")
+		if os.MkdirAll(cache, 0700) == nil {
+			a.cacheDir = cache
+		}
+	}
 	go a.worker(ctx)
 	return a, nil
 }
@@ -116,7 +125,11 @@ func (a *artwork) get(key, src string, size int) (string, bool) {
 		return "", true
 	}
 	if old.url == src {
-		if _, err := os.Stat(path); err == nil {
+		if info, err := os.Stat(path); err == nil {
+			if time.Since(info.ModTime()) > time.Minute {
+				now := time.Now()
+				os.Chtimes(path, now, now)
+			}
 			return path, false
 		}
 		if time.Now().Before(old.retry) {
@@ -157,6 +170,10 @@ func (a *artwork) worker(ctx context.Context) {
 			a.mu.Unlock()
 			if err == nil {
 				pruneArtwork()
+				if a.cacheDir != "" && time.Since(a.pruned) > time.Minute {
+					pruneImageCache(a.cacheDir, 50<<20, 2000)
+					a.pruned = time.Now()
+				}
 			}
 		}
 	}
@@ -165,6 +182,24 @@ func (a *artwork) worker(ctx context.Context) {
 func (a *artwork) fetch(ctx context.Context, job coverTask, path string) error {
 	if !spotifyImageURL(job.url) {
 		return fmt.Errorf("unsupported artwork URL")
+	}
+	cachePath := ""
+	if a.cacheDir != "" {
+		// One cache entry per image/size, so tracks on the same album reuse it.
+		hash := sha256.Sum256([]byte(fmt.Sprintf("%d\t%s", job.size, job.url)))
+		cachePath = filepath.Join(a.cacheDir, fmt.Sprintf("%x.jpg", hash[:]))
+		if info, err := os.Stat(cachePath); err == nil && info.Size() > 0 && info.Size() <= 512<<10 {
+			if data, err := os.ReadFile(cachePath); err == nil {
+				if cfg, err := jpeg.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width == job.size && cfg.Height == job.size {
+					if time.Since(info.ModTime()) > time.Minute {
+						now := time.Now()
+						os.Chtimes(cachePath, now, now)
+					}
+					return atomicWrite(path, data)
+				}
+			}
+			os.Remove(cachePath)
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -197,6 +232,9 @@ func (a *artwork) fetch(ctx context.Context, job coverTask, path string) error {
 	if err := jpeg.Encode(&encoded, img, &jpeg.Options{Quality: 88}); err != nil {
 		return err
 	}
+	if cachePath != "" {
+		_ = atomicWrite(cachePath, encoded.Bytes())
+	}
 	return atomicWrite(path, encoded.Bytes())
 }
 
@@ -212,21 +250,34 @@ func fitCover(src image.Image, size int) *image.RGBA {
 }
 
 func pruneArtwork() {
-	entries, err := os.ReadDir(artDir)
-	if err != nil || len(entries) <= 94 {
+	pruneImageCache(artDir, 8<<20, 90)
+}
+
+func pruneImageCache(directory string, maxBytes int64, maxFiles int) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
 		return
 	}
 	var files []os.FileInfo
+	var total int64
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jpg") {
 			continue
 		}
 		if st, err := entry.Info(); err == nil {
 			files = append(files, st)
+			total += st.Size()
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].ModTime().Before(files[j].ModTime()) })
-	for _, f := range files[:max(0, len(files)-90)] {
-		_ = os.Remove(filepath.Join(artDir, f.Name()))
+	remaining := len(files)
+	for _, f := range files {
+		if total <= maxBytes && remaining <= maxFiles {
+			break
+		}
+		if os.Remove(filepath.Join(directory, f.Name())) == nil {
+			total -= f.Size()
+			remaining--
+		}
 	}
 }

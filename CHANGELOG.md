@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Bluetooth audio through Q2's existing q2video sink, with firmware volume handling.
+- Single-instance adapter startup and consistent card-app ownership; wait for
+  the catalog helper before serving the initial Spotify browse request.
+- Activate Soloist before Play when another Connect device owns playback.
+- Configurable 150/350/800 ms buffering, bounded reusable packet storage,
+  stale-audio reconnect, estimated position compensation and manual sync offset.
+- Optional 16-bit output and -3/-6 dB headroom; unchanged defaults preserve
+  wired source samples. Same-format codec headers keep the PCM sink open.
+- In-place Local/Encore switching, optional local fallback and verified
+  playlist-context transfer with an explicit selected-track fallback message.
+- One-use QR setup form, checksummed backup recovery and redacted diagnostics.
+- Persistent resized artwork cache, capped at 50 MiB/2,000 images.
+- Optional separate 44.1 kHz/16-bit server endpoint on port 1706.
+
+See `docs/userspace-improvements.md` for validation and remaining limits.
+
 ## q2-v0.1 — 2026-11-30
 
 First public prerelease of Snapify for Q2 Pod.

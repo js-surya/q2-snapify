@@ -2,8 +2,9 @@
 
 Snapify receives FLAC from a Snapserver. The server, PipeWire graph and Q2
 output must agree on the sample rate. The tested target for this setup is
-44,100 Hz, 24-bit, stereo, over wired headphones. Bluetooth and USB output
-are not covered by this guide.
+44,100 Hz, 24-bit, stereo, over wired headphones. Development Bluetooth output
+is described in [the userspace notes](userspace-improvements.md). Bluetooth
+uses the headset's negotiated codec and is outside the sample-preservation claim.
 
 See [validation results](24-bit-validation.md) for the physical Q2 test,
 sample comparison and the limits of what was verified.
@@ -117,7 +118,8 @@ after deliberately changing its Encore base image.
 In **Library → Apps → Snapify Setup**, enter your Encore control WebSocket
 address, your own control token and the Snapcast audio address. The token is
 stored through Vault. Select **Encore / Soloist** as the playback backend.
-After changing backends, stop Streaming Services and reopen Spotify.
+On q2-v0.1, stop Streaming Services and reopen Spotify after changing backends.
+The development branch switches the resident adapter in place.
 
 For LAN playback use your server's reachable address and audio port 1704.
 For Tailscale, enable the Q2 Tailscale card app and configure a per-host

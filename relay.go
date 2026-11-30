@@ -52,7 +52,7 @@ func audioRelay(ctx context.Context, path string) (*http.Server, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+relayPath, func(w http.ResponseWriter, r *http.Request) {
 		s, err := load(path)
-		if err != nil || s.Server == "" {
+		if err != nil || s.activeServer() == "" {
 			http.Error(w, "Set a Snapcast server in Snapify", http.StatusServiceUnavailable)
 			return
 		}
@@ -60,7 +60,7 @@ func audioRelay(ctx context.Context, path string) (*http.Server, error) {
 			w.Header().Set("Content-Type", "audio/flac")
 			return
 		}
-		if err := relayFLAC(w, r, client{s.Server, s.ID}); err != nil && r.Context().Err() == nil {
+		if err := relayFLAC(w, r, client{s.activeServer(), s.ID}); err != nil && r.Context().Err() == nil {
 			log.Printf("Snapcast relay: %v", err)
 		}
 	})
