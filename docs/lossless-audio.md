@@ -71,7 +71,8 @@ directory to `./snapify-server`. Copy `snapify-server/compose.snapify.yaml`
 beside your existing Compose file. The override assumes the service is named
 `encore`; change that key if yours has another name.
 
-The separate `snapify-server-setup.zip` contains `snapify-server/` and the
+The separate server setup ZIP (`snapify-server-setup.zip` when built locally)
+contains `snapify-server/` and the
 Compose override in that layout already. Extract it into your Encore Compose
 directory. It contains only the build recipe and documentation, not a prebuilt
 image, configuration secrets or Soloist itself.
