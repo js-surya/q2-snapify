@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd /mnt/mmc/.spotify
+if [ -f /tmp/q2-librespot ] && kill -0 "$(cat /tmp/q2-librespot)" 2>/dev/null; then exit 0; fi
+if [ ! -f /mnt/mmc/.snapify/encore-enabled ]; then
+    cp /mnt/mmc/.snapify/spotify-backup/librespot ./librespot.next
+    chmod 755 ./librespot.next
+    mv ./librespot.next ./librespot
+    /bin/sh /mnt/mmc/.snapify/spotify-backup/run
+    exit 0
+fi
+cp /mnt/mmc/.snapify/q2-snapify ./librespot.next
+chmod 755 ./librespot.next
+mv ./librespot.next ./librespot
+/mnt/mmc/.snapify/run
+./librespot --spotify-adapter </dev/null > /tmp/q2-snapify-native.log 2>&1 &
+echo $! > /tmp/q2-librespot

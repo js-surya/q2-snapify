@@ -1,0 +1,12 @@
+/dist/
+settings.json
+**/spotify-backup/
+**/q2-catalog
+**/encore-enabled
+**/snapify-adapter
+*.log
+.DS_Store
+.env
+.env.*
+*.key
+*.pem.key

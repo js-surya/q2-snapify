@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+pid=/tmp/q2-snapify
+if [ "${1:-}" != --loop ]; then
+  if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+  dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+  cp "$0" /tmp/q2-snapify.run
+  /bin/sh /tmp/q2-snapify.run --loop "$dir" </dev/null >/dev/null 2>&1 &
+  echo $! > "$pid"
+  exit 0
+fi
+"$2/q2-snapify" > /tmp/q2-snapify.log 2>&1 &
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" || :; rm -f "$pid" /tmp/q2-snapify.run' EXIT INT TERM
+wait "$child"

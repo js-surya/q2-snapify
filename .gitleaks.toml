@@ -1,0 +1,8 @@
+title = "Snapify secret scan"
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Snapcast commit and local Docker image tag, not credentials"
+regexTarget = "secret"
+regexes = ['''^f12373479243e93a97237592d6a3703539ec41d5$''', '''^pipewire24-v0\.35\.0$''']

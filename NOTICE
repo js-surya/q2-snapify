@@ -1,0 +1,28 @@
+Snapify includes or adapts:
+
+- q2-vault and q2-tailscale (https://github.com/js-surya/q2-vault and
+  https://github.com/js-surya/q2-tailscale), MIT, Copyright (c) 2026 SyntaxError:
+  the Vault client and Q2SPOT/1 helpers.
+- q2-subsonic (https://github.com/andsuor/q2-subsonic), MIT,
+  Copyright (c) 2026 the q2-subsonic authors: the QR encoder, launcher and
+  packaging conventions. See LICENSE.q2-subsonic.
+- Project Nayuki's QR Code generator (https://www.nayuki.io/page/qr-code-generator-library),
+  MIT: the structure followed by the reduced QR encoder. See LICENSE.qr-code-generator.
+- golang.org/x/image, BSD-3-Clause: image scaling. See LICENSE.x-image.
+- github.com/coder/websocket, ISC: Encore WebSocket transport. See LICENSE.websocket.
+
+The Go standard library and runtime are BSD-3-Clause. See LICENSE.golang.
+The CA bundle is Mozilla's public certificate collection distributed by curl;
+see its embedded attribution and https://curl.se/docs/caextract.html.
+
+Snapify is an independent card app for Q2 Pod (https://github.com/DiamondBond/q2-pod).
+It is not affiliated with Spotify, Shanling, Encore, or the Snapcast project.
+
+The optional server recipe downloads and builds Snapcast 0.35.0 (GPL-3.0-or-later)
+from a pinned upstream source archive, then applies the included one-line patch.
+Snapcast is separate from the MIT-licensed Snapify card binary. The recipe and
+source links are included; the releases do not distribute Soloist or an Encore image.
+Users supply their own Encore/Soloist installation, Spotify account and API key.
+
+The original q2-librespot binary used for browsing is taken from the user's
+existing Spotify card installation. It is not bundled in Snapify releases.

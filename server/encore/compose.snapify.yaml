@@ -1,0 +1,9 @@
+# Place beside your existing Compose file; copy this directory to ./snapify-server.
+# Run with both files, as shown in the setup guide. Existing volumes are preserved.
+services:
+  encore:
+    image: encore-snapify:pipewire24-v0.35.0
+    build:
+      context: ./snapify-server
+      args:
+        ENCORE_IMAGE: ghcr.io/applied-chaos/encore:latest
