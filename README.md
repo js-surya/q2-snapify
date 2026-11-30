@@ -7,6 +7,12 @@ Spotify card backend handles browsing; Encore handles playback, queue, artwork
 and position; Snapcast carries FLAC audio. Your Encore control token is stored
 in [Q2 Vault](https://github.com/js-surya/q2-vault).
 
+**Spotify Premium is required for this setup.** Snapify does not implement a
+bypass of Spotify's PlayPlay DRM. In Encore mode, Spotify's official Soloist
+client handles Spotify playback and decryption; Snapify receives the resulting
+audio through Encore and Snapcast. Snapify is not affiliated with or endorsed
+by Spotify.
+
 **Early prerelease.** Tested on a physical Shanling Q2 with development Q2 Pod
 firmware and a Raspberry Pi 5 running Encore. Wired-headphone output is tested.
 Bluetooth, USB output, other devices and stock firmware combinations are not

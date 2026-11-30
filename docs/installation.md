@@ -4,8 +4,14 @@ This prerelease uses your own Encore server and Spotify account. It replaces
 the Spotify launcher on your card and keeps the original player as its browsing
 helper. It does not flash firmware. Read the limitations before installing.
 
+**Spotify Premium is required for this setup.** Snapify does not implement a
+PlayPlay DRM bypass. In Encore mode, playback and decryption are handled by
+Spotify's official Soloist client; Snapify receives its audio through Encore
+and Snapcast. This is an independent project, not endorsed by Spotify.
+
 ## Requirements
 
+- Your own Spotify Premium account and Soloist API key.
 - A Shanling Q2 running Q2 Pod with native Spotify browsing and card-app support.
   Physical testing was on development firmware; this release has not been
   freshly validated on stock 1.9.6 or other devices.
