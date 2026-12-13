@@ -147,6 +147,7 @@ volumes:
 EOF
 	(cd "$DIR" && "${DOCKER[@]}" compose up -d) || die "Encore didn't start."
 	wait_for "Starting Encore (the first start downloads Soloist)" 300 find_encore || die "Encore didn't start. See: cd $DIR && docker compose logs"
+	ok "Encore installed in $DIR"
 }
 
 encore_port() {
@@ -271,7 +272,7 @@ link_q2() {
 		.then(async r=>{const t=(await r.text()).trim();if(!r.ok){console.error(r.status==404?"Wrong PIN, or setup ended on the Q2.":t);process.exit(1)}})
 		.catch(()=>{console.error("Couldn'"'"'t reach the Q2. Is it on the same Wi-Fi, with the setup page open?");process.exit(1)})' \
 		-e Q2 -e PIN -e ADDR; then
-		ok "Q2 linked. Its Spotify app now plays from this server."
+		ok "Q2 linked. Snapify on the Q2 now plays from this server."
 	else
 		bad "The Q2 wasn't linked. Run: $ME --link"
 		return 1
@@ -447,8 +448,8 @@ main() {
 
 	step "Link your Q2"
 	link_q2 || exit 1
-	printf '\n%sDone.%s Play a song on the Q2. Snapify → Settings → Playback preferences shows\n' "$bold" "$off"
-	printf '"16-bit · unaltered" or "24-bit · unaltered" for the track that is playing.\n'
+	printf '\n%sDone.%s Play a song from Snapify on the Q2. Snapify → Settings → Snapcast connection\n' "$bold" "$off"
+	printf '→ Playback preferences shows "16-bit · unaltered" or "24-bit · unaltered".\n'
 }
 
 # Sourced (tests/server-script.sh): define the functions, run nothing.
