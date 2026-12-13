@@ -156,31 +156,23 @@ sends that token to the Q2 for you.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     spotify(["Spotify's servers"])
 
     subgraph server["Your server: Encore in Docker"]
-        soloist["Soloist<br/>Spotify's official player"]
-        sink["Audio graph<br/>fixed at 44.1 kHz"]
-        snapcast["Snapcast<br/>32-bit PCM"]
-        encore["Encore's address<br/>control and /stream"]
-        soloist --> sink --> snapcast --> encore
+        direction LR
+        soloist["Soloist<br/>Spotify's official player"] --> sink["Audio graph<br/>fixed at 44.1 kHz"] --> snapcast["Snapcast<br/>32-bit PCM"] --> encore["Encore's address<br/>control and /stream"]
     end
 
     subgraph q2["Shanling Q2"]
-        librespot["Spotify card app's<br/>librespot"]
-        snapify["Snapify"]
-        out["Headphone jack, 24-bit<br/>Bluetooth or USB, 16-bit"]
-        vault[("Q2 Vault<br/>Encore token")]
-        librespot -- "browse, search, art" --> snapify
-        vault -.- snapify
-        snapify --> out
+        direction LR
+        librespot["Spotify card app's<br/>librespot"] -- "browse, search, art" --> snapify["Snapify"] --> out["Headphone jack, 24-bit<br/>Bluetooth or USB, 16-bit"]
+        vault[("Q2 Vault<br/>Encore token")] -.- snapify
     end
 
     spotify -- "lossless audio" --> soloist
     spotify -- "catalogue" --> librespot
-    snapify -- "play, pause, skip, seek" --> encore
-    encore -- "audio, sample for sample" --> snapify
+    encore <-- "audio, sample for sample<br/>play, pause, skip, seek" --> snapify
 ```
 
 1. **Browsing** happens on the Q2: Snapify asks the Spotify card app's
