@@ -157,37 +157,43 @@ sends that token to the Q2 for you.
 
 ```mermaid
 flowchart TB
-    spotify(["Spotify's servers"])
+    pick["<b>1 · You pick a song</b><br/>in Snapify on the Q2"]
+    play["<b>2 · Your server plays it</b><br/>Encore runs Spotify's<br/>own player"]
+    spotify(["Spotify"])
+    send["<b>3 · The sound comes back</b><br/>over Wi-Fi or Tailscale,<br/>sample for sample"]
+    hear["<b>4 · You hear it</b><br/>headphones, Bluetooth<br/>or a USB DAC"]
 
-    subgraph server["Your server: Encore in Docker"]
-        direction LR
-        soloist["Soloist<br/>Spotify's official player"] --> sink["Audio graph<br/>fixed at 44.1 kHz"] --> snapcast["Snapcast<br/>32-bit PCM"] --> encore["Encore's address<br/>control and /stream"]
-    end
+    pick -- "play" --> play
+    spotify -- "lossless music" --> play
+    play --> send --> hear
 
-    subgraph q2["Shanling Q2"]
-        direction LR
-        librespot["Spotify card app's<br/>librespot"] -- "browse, search, art" --> snapify["Snapify"] --> out["Headphone jack, 24-bit<br/>Bluetooth or USB, 16-bit"]
-        vault[("Q2 Vault<br/>Encore token")] -.- snapify
-    end
-
-    spotify -- "lossless audio" --> soloist
-    spotify -- "catalogue" --> librespot
-    encore <-- "audio, sample for sample<br/>play, pause, skip, seek" --> snapify
+    classDef q2 fill:#2f5d8a,stroke:#2f5d8a,color:#fff
+    classDef server fill:#6b4f9e,stroke:#6b4f9e,color:#fff
+    classDef cloud fill:#f4f4f6,stroke:#9a9aa5,color:#333
+    class pick,hear q2
+    class play,send server
+    class spotify cloud
 ```
 
-1. **Browsing** happens on the Q2: Snapify asks the Spotify card app's
-   librespot, read-only and with a copy of its login, for your library,
-   search and artwork.
-2. **Playing** happens on your server: when you pick a song, Snapify tells
-   Encore, with its control token, and Spotify's official Soloist client plays
-   it there. Soloist handles Spotify's DRM; Snapify never sees it.
-3. **The audio** goes from Soloist into an audio graph fixed at Spotify's
-   44.1 kHz, so nothing is resampled. Snapcast sends it as 32-bit PCM, which
-   carries 16-bit and 24-bit music exactly, through Encore's own address
-   (`/stream`, about 2.8 Mbit/s): at home, or anywhere through Tailscale.
-4. **The Q2** plays what arrives, checks each track's samples
-   ("16-bit · unaltered"), and sets the volume itself, as Spotify's is held
-   at 100%.
+Blue happens on the Q2, purple on your server.
+
+1. **You pick a song** in Snapify on the Q2. You browse your library and search
+   as in the Spotify app, which Snapify borrows for browsing.
+2. **Your server plays it.** Encore runs Soloist, Spotify's official player,
+   which fetches the song from Spotify and handles its protection. Spotify's
+   volume stays at 100%, so nothing is turned down.
+3. **The sound comes back** to the Q2 over your Wi-Fi, or Tailscale when
+   you're away, exactly as Soloist made it.
+4. **You hear it**, and set the volume on the Q2 as usual. Snapify shows
+   "16-bit · unaltered" or "24-bit · unaltered" when every sample arrived
+   unchanged.
+
+Under the hood: browsing uses the Spotify card app's librespot, read-only,
+with a copy of its login. On the server, the audio runs at a fixed 44.1 kHz,
+Spotify's rate, and Snapcast sends it through Encore's own address as 32-bit
+PCM (about 2.8 Mbit/s), which carries 16-bit and 24-bit music exactly. The
+headphone jack plays it at 24-bit; Bluetooth and USB through the firmware's
+16-bit output.
 
 The Encore control token is sealed in [Q2 Vault](https://github.com/js-surya/q2-vault)
 when it's installed, else kept on the card and moved into Vault once you
