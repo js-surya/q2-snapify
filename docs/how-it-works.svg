@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="640" viewBox="0 0 880 640" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555b66"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f9d63"/></marker>
+  </defs>
+  <rect width="880" height="640" rx="18" fill="#ffffff"/>
+  <!-- panels -->
+  <rect x="24" y="112" width="352" height="500" rx="14" fill="#eef4fa" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="44" y="140" font-size="14" font-weight="700" fill="#2f5d8a" letter-spacing=".5">SHANLING Q2</text>
+  <rect x="504" y="112" width="352" height="500" rx="14" fill="#f3f0f9" stroke="#6b4f9e" stroke-width="1.5"/>
+  <text x="524" y="140" font-size="14" font-weight="700" fill="#6b4f9e" letter-spacing=".5">YOUR SERVER <tspan font-weight="400">· such as a Raspberry Pi</tspan></text>
+  <!-- cloud -->
+  <rect x="370" y="22" width="140" height="44" rx="22" fill="#f4f4f6" stroke="#9a9aa5"/>
+  <text x="440" y="50" text-anchor="middle" font-size="16" font-weight="700" fill="#333">Spotify</text>
+  <!-- boxes -->
+  <g font-size="16" text-anchor="middle">
+    <rect x="60" y="164" width="280" height="76" rx="10" fill="#2f5d8a"/>
+    <text x="200" y="196" fill="#fff" font-weight="700">Spotify app</text>
+    <text x="200" y="220" fill="#dbe7f3" font-size="14">signed in, knows your library</text>
+
+    <rect x="60" y="316" width="280" height="76" rx="10" fill="#2f5d8a"/>
+    <text x="200" y="348" fill="#fff" font-weight="700">Snapify</text>
+    <text x="200" y="372" fill="#dbe7f3" font-size="14">menus, Now Playing, buttons</text>
+
+    <rect x="60" y="500" width="280" height="76" rx="10" fill="#2f5d8a"/>
+    <text x="200" y="532" fill="#fff" font-weight="700">Headphones</text>
+    <text x="200" y="556" fill="#dbe7f3" font-size="14">jack 24-bit · Bluetooth or USB 16-bit</text>
+
+    <rect x="540" y="164" width="280" height="76" rx="10" fill="#6b4f9e"/>
+    <text x="680" y="196" fill="#fff" font-weight="700">Encore</text>
+    <text x="680" y="220" fill="#e6def3" font-size="14">takes the Q2's commands</text>
+
+    <rect x="540" y="316" width="280" height="76" rx="10" fill="#6b4f9e"/>
+    <text x="680" y="348" fill="#fff" font-weight="700">Soloist</text>
+    <text x="680" y="372" fill="#e6def3" font-size="14">Spotify's official player</text>
+
+    <rect x="540" y="500" width="280" height="76" rx="10" fill="#6b4f9e"/>
+    <text x="680" y="532" fill="#fff" font-weight="700">Snapcast</text>
+    <text x="680" y="556" fill="#e6def3" font-size="14">sends the sound untouched</text>
+  </g>
+  <!-- arrows -->
+  <g fill="none" stroke="#555b66" stroke-width="2">
+    <path d="M370,44 C230,44 200,60 200,160" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <path d="M510,44 C800,44 845,120 845,250 L845,330 C845,350 835,354 824,354" marker-end="url(#a)"/>
+    <path d="M200,240 L200,312" marker-end="url(#a)"/>
+    <path d="M340,340 C440,340 440,202 536,202" marker-end="url(#a)"/>
+    <path d="M680,240 L680,312" marker-end="url(#a)"/>
+    <path d="M680,392 L680,496" marker-end="url(#a)"/>
+    <path d="M200,392 L200,496" marker-end="url(#a)"/>
+  </g>
+  <path d="M540,538 C440,538 440,372 344,372" fill="none" stroke="#1f9d63" stroke-width="3" marker-end="url(#g)"/>
+  <!-- labels -->
+  <g font-size="13.5" fill="#333">
+    <text x="212" y="100">your library</text>
+    <text x="600" y="34">③ lossless music</text>
+    <text x="212" y="282">① browse, search</text>
+    <text x="440" y="178" text-anchor="middle">② play, pause,</text>
+    <text x="440" y="196" text-anchor="middle">skip, seek</text>
+    <text x="694" y="282">starts the song</text>
+    <text x="694" y="440">④ 44.1 kHz,</text>
+    <text x="694" y="458">no resampling</text>
+    <text x="212" y="450">⑥ you hear it</text>
+  </g>
+  <g font-size="13.5" fill="#1f7a4d" font-weight="600" text-anchor="middle">
+    <text x="440" y="562">⑤ the sound,</text>
+    <text x="440" y="580">sample for sample</text>
+    <text x="440" y="599" font-weight="400">Wi-Fi or Tailscale</text>
+  </g>
+</svg>
