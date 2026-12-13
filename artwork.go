@@ -104,14 +104,6 @@ func nativeCoverKey(row q2spot.Row) string {
 	return fmt.Sprintf("%08x", h.Sum32())
 }
 
-func (a *artwork) thumbnail(row q2spot.Row, item spotifyItem) bool {
-	if a == nil {
-		return false
-	}
-	_, waiting := a.get(nativeCoverKey(row), item.cover(64), 64)
-	return waiting
-}
-
 // get returns a ready image and whether a visible result may still arrive.
 func (a *artwork) get(key, src string, size int) (string, bool) {
 	if src == "" {

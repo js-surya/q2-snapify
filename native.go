@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,9 +27,7 @@ type nativeView struct {
 	Track, Title, Artist, Album, Cover, Server, ID string
 	Position, Duration                             int
 	Playing                                        bool
-	Local                                          bool
 	Audio                                          playbackOptions
-	AutoFallback                                   bool
 }
 
 func appRequest(ctx context.Context, op string, args ...string) (q2spot.Reply, error) {
@@ -117,14 +114,11 @@ func stopsAudioFor(cmd string) bool {
 	return cmd == "s" || strings.HasPrefix(cmd, "S")
 }
 
-// pauseStopsAudio reports when a paused or local view should stop the stream.
+// pauseStopsAudio reports when a paused view should stop the stream.
 // Spotify reports a pause for a moment while it restarts a track (previous),
 // so a remote pause stops audio only once it has lasted; the Q2's own pause
 // key stops it at once in the command handler.
 func pauseStopsAudio(v nativeView, pausedSince, now time.Time) bool {
-	if v.Local {
-		return true
-	}
 	return !v.Playing && !pausedSince.IsZero() && now.Sub(pausedSince) >= 1500*time.Millisecond
 }
 
@@ -209,20 +203,9 @@ func runNative(ctx context.Context) error {
 			done = nil
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Snapify audio:", err)
-				var network *net.OpError
-				if view.AutoFallback && (errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
-					_, _ = appRequest(ctx, "native-fallback", trackURI(view.Track), strconv.Itoa(view.Position))
-				}
 			}
 			writeNativeState(view, false, covered == view.Track)
 		case cmd := <-commands:
-			if localBackend() {
-				stopAudio()
-				if err := localControl(cmd); err != nil {
-					fmt.Fprintln(os.Stderr, err)
-				}
-				continue
-			}
 			op := ""
 			if stopsAudioFor(cmd) {
 				stopAudio()
@@ -276,9 +259,6 @@ func runNative(ctx context.Context) error {
 			r, err := appRequest(ctx, "native-state")
 			if err != nil || len(r.Rows) == 0 {
 				stopAudio()
-				if view.AutoFallback && !view.Local && view.Playing && view.Track != "" {
-					_, _ = appRequest(ctx, "native-fallback", trackURI(view.Track), strconv.Itoa(view.Position))
-				}
 				writeNativeState(nativeView{}, false, false)
 				continue
 			}
@@ -322,7 +302,7 @@ func runNative(ctx context.Context) error {
 				depthTrack = view.Track
 			}
 			rendered := view
-			if active && !view.Local {
+			if active {
 				reportMu.Lock()
 				latency := report.DelayMS
 				if report.Chunks == 0 {
@@ -338,7 +318,7 @@ func runNative(ctx context.Context) error {
 				}
 			}
 			writeNativeState(rendered, active, covered == view.Track)
-			if active && !view.Local && cancelAudio == nil && view.Server != "" {
+			if active && cancelAudio == nil && view.Server != "" {
 				currentOutput = route
 				currentServer, currentID = view.Server, view.ID
 				reportMu.Lock()

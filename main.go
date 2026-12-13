@@ -10,7 +10,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -27,16 +26,10 @@ import (
 const appSocket = "/tmp/q2-snapify.app.sock"
 
 type settings struct {
-	EncoreURL       string          `json:"encore_url,omitempty"`
-	Server          string          `json:"server"`
-	ID              string          `json:"id"`
-	SpotifyID       string          `json:"spotify_client_id,omitempty"`
-	SpotifyRedirect string          `json:"spotify_redirect,omitempty"`
-	SpotifyDevice   string          `json:"spotify_device,omitempty"`
-	FallbackLocal   bool            `json:"fallback_local,omitempty"`
-	Audio           playbackOptions `json:"audio,omitempty"`
-	Server16        string          `json:"server_16,omitempty"`
-	Stream16        bool            `json:"stream_16,omitempty"`
+	EncoreURL string          `json:"encore_url,omitempty"`
+	Server    string          `json:"server"`
+	ID        string          `json:"id"`
+	Audio     playbackOptions `json:"audio,omitempty"`
 }
 
 // serverAddress is the Primary Snapcast server field: blank means audio
@@ -139,18 +132,15 @@ func serve(ctx context.Context, path string) error {
 		audioRequested = time.Now()
 		return nil
 	}
-	spotify, err := newSpotifyClient(filepath.Dir(path))
+	httpClient, err := newHTTPClient(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	snapcastHTTP = &http.Client{Transport: spotify.http.Transport}
-	spotify.art, _ = newArtwork(ctx, spotify.http)
-	nativeArt, _ := newArtwork(ctx, spotify.http)
+	snapcastHTTP = &http.Client{Transport: httpClient.Transport}
+	nativeArt, _ := newArtwork(ctx, httpClient)
 	encore := new(encoreClient)
-	go encore.run(ctx, spotify.http, path)
+	go encore.run(ctx, httpClient, path)
 	go encoreTokens.moveIntoVault(ctx, 30*time.Second)
-	pairing := &spotifyPairing{client: spotify}
-	defer pairing.stop()
 	phone := new(phoneSetup)
 	defer phone.close()
 	return q2spot.Serve(ctx, appSocket, func(op string, args []string) q2spot.Reply {
@@ -163,7 +153,7 @@ func serve(ctx context.Context, path string) error {
 			mu.Unlock()
 			return fail(err)
 		}
-		if op == "encore-url" || op == "encore-token" || op == "server" || op == "server-16" || op == "sp-client" || op == "sp-callback" || op == "sp-device" {
+		if op == "encore-url" || op == "encore-token" || op == "server" {
 			defer mu.Unlock()
 			if len(args) != 1 {
 				return failure("Enter a value")
@@ -186,39 +176,6 @@ func serve(ctx context.Context, path string) error {
 				s.EncoreURL = value
 			case "server":
 				s.Server, err = serverAddress(value)
-			case "server-16":
-				if value == "" {
-					s.Server16 = ""
-					s.Stream16 = false
-				} else {
-					s.Server16, err = address(value)
-				}
-			case "sp-client":
-				switch {
-				case !clientID(value):
-					return failure("Enter the Spotify app's 32-character client ID")
-				case pairing.active():
-					return failure("Cancel the current sign-in first")
-				case value != s.SpotifyID && spotify.signedIn(s.SpotifyID):
-					return failure("Sign out before changing the client ID")
-				}
-				if value != s.SpotifyID {
-					s.SpotifyDevice = ""
-				}
-				s.SpotifyID = value
-			case "sp-callback":
-				if pairing.active() {
-					return failure("Cancel the current sign-in first")
-				}
-				if _, err := redirectURL(value); err != nil {
-					return fail(err)
-				}
-				s.SpotifyRedirect = value
-			case "sp-device":
-				if !opaqueID(value) {
-					return failure("Invalid Spotify device")
-				}
-				s.SpotifyDevice = value
 			}
 			if err == nil {
 				err = save(path, s)
@@ -232,36 +189,7 @@ func serve(ctx context.Context, path string) error {
 			return reply()
 		}
 		mu.Unlock()
-		if op == "native-fallback" {
-			if !fallbackAllowed(s) || len(args) != 2 || !spotifyURI(args[0]) || !digits(args[1]) {
-				return failure("Automatic local fallback is unavailable")
-			}
-			cached := downloadedTrack(ctx, args[0])
-			if err := useLocalFallback(); err != nil {
-				return fail(err)
-			}
-			operation := "play"
-			if cached {
-				operation = "playdownload"
-			}
-			r := localBrowse(ctx, operation, []string{args[0]})
-			if r.Status != "ok" {
-				return r
-			}
-			until := time.Now().Add(3 * time.Second)
-			for time.Now().Before(until) && ctx.Err() == nil {
-				raw, _ := os.ReadFile(catalogStatePath)
-				v := catalogView(raw, monotonicMS())
-				if v.Playing && v.Track != "" {
-					_ = localControl("S" + args[1])
-					break
-				}
-				time.Sleep(50 * time.Millisecond)
-			}
-			return reply()
-		}
 		if op == "setup-phone" {
-			pairing.stop()
 			err := phone.start(ctx, func(endpoint, token, server string) error {
 				mu.Lock()
 				defer mu.Unlock()
@@ -288,34 +216,13 @@ func serve(ctx context.Context, path string) error {
 			phone.close()
 			return reply()
 		}
-		if op == "sp-in" {
-			phone.close()
-		}
 		if op == "native-browse" {
 			if len(args) == 0 {
 				return failure("Missing Spotify operation")
 			}
-			if args[0] == "album" && len(args) > 1 && strings.HasPrefix(args[1], "snapify:backend") {
-				if mode := consumeBackendAction(args[1]); mode != "" {
-					if err := switchBackend(ctx, mode, s, encore); err != nil {
-						return fail(err)
-					}
-				}
-				return playbackBackendRows()
-			}
-			if localBackend() {
-				r := localBrowse(ctx, args[0], args[1:])
-				if args[0] == "settings" {
-					r = addBackendRow(r)
-				}
-				return r
-			}
-			if s.EncoreURL != "" {
-				return encoreBrowse(ctx, encore, s, args[0], args[1:])
-			}
-			return nativeAPI(ctx, spotify, s, args[0], args[1:])
+			return encore.browse(ctx, args[0], args[1:])
 		}
-		if s.EncoreURL != "" && op == "sp-control" {
+		if op == "sp-control" {
 			if len(args) != 1 {
 				return failure("Missing control")
 			}
@@ -324,7 +231,7 @@ func serve(ctx context.Context, path string) error {
 			}
 			return reply()
 		}
-		if s.EncoreURL != "" && op == "native-seek" {
+		if op == "native-seek" {
 			if len(args) != 1 || !digits(args[0]) {
 				return failure("Invalid seek")
 			}
@@ -338,90 +245,19 @@ func serve(ctx context.Context, path string) error {
 			return reply()
 		}
 		if op == "native-state" {
-			if localBackend() {
-				raw, err := os.ReadFile(catalogStatePath)
-				if err != nil {
-					return fail(errors.New("Local Spotify is starting"))
-				}
-				v := catalogView(raw, monotonicMS())
-				v.Audio = s.Audio.normalized()
-				v.AutoFallback = fallbackAllowed(s)
-				b, _ := json.Marshal(v)
-				return reply(q2spot.Row{Kind: "info", Context: string(b)})
-			}
-			if s.EncoreURL != "" {
-				v, err := encore.snapshot(s, nativeArt)
-				if err != nil {
-					return fail(err)
-				}
-				v.Audio = s.Audio.normalized()
-				v.AutoFallback = fallbackAllowed(s)
-				b, _ := json.Marshal(v)
-				return reply(q2spot.Row{Kind: "info", Context: string(b)})
-			}
-			state, _, err := spotify.now(ctx, s)
+			v, err := encore.snapshot(s, nativeArt)
 			if err != nil {
 				return fail(err)
 			}
-			v := nativeView{Server: s.activeServer(), ID: s.ID}
-			if state.Item != nil && state.Device.ID == s.SpotifyDevice {
-				i := *state.Item
-				v.Track = i.ID
-				if v.Track == "" {
-					v.Track = strings.TrimPrefix(i.URI, "spotify:track:")
-				}
-				v.Title = i.Name
-				v.Artist = i.artist()
-				v.Album = i.Album.Name
-				v.Duration = i.Duration
-				v.Position = state.Progress
-				v.Playing = state.IsPlaying
-				if nativeArt != nil {
-					row := q2spot.Row{URI: "native-cover", Context: i.URI}
-					v.Cover, _ = nativeArt.get(nativeCoverKey(row), i.cover(300), 300)
-				}
-			}
+			v.Audio = s.Audio.normalized()
 			b, _ := json.Marshal(v)
 			return reply(q2spot.Row{Kind: "info", Context: string(b)})
-		}
-		if op == "native-seek" {
-			if len(args) != 1 || !digits(args[0]) {
-				return failure("Invalid seek")
-			}
-			_, err := spotify.call(ctx, s.SpotifyID, "PUT", "/me/player/seek", url.Values{"device_id": {s.SpotifyDevice}, "position_ms": {args[0]}}, nil, nil)
-			if err != nil {
-				return fail(err)
-			}
-			return reply()
-		}
-		if r, handled := spotifyPageReply(ctx, spotify, pairing, s, op, args, startAudio); handled {
-			return r
 		}
 		switch op {
 		case "maintenance":
 			return reply(action("diagnose", "Test connection and save diagnostics", ""))
 		case "diagnose":
 			return diagnose(ctx, s, encore)
-		case "backend":
-			if len(args) != 1 || (args[0] != "local" && args[0] != "encore") {
-				return failure("Choose Local or Encore")
-			}
-			if err := switchBackend(ctx, args[0], s, encore); err != nil {
-				return fail(err)
-			}
-			return q2spot.Reply{Status: "ok", Message: "Switching playback backend"}
-		case "backend-menu":
-			fallback := "off"
-			if s.FallbackLocal {
-				fallback = "on"
-			}
-			return reply(info("Active backend", backendDisplayName()), action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"), action("fallback-toggle", "Auto local fallback: "+fallback, ""))
-		case "fallback-toggle":
-			s.FallbackLocal = !s.FallbackLocal
-			if err := save(path, s); err != nil {
-				return fail(err)
-			}
-			return reply()
 		case "listen":
 			if s.activeServer() == "" {
 				return failure("Set a Snapcast server")
@@ -526,19 +362,6 @@ func serve(ctx context.Context, path string) error {
 				return fail(err)
 			}
 			return reply()
-		case "stream-depth":
-			if len(args) != 1 || (args[0] != "primary" && args[0] != "16") {
-				return failure("Choose a stream")
-			}
-			if args[0] == "16" && s.Server16 == "" {
-				return failure("Configure the optional 16-bit server address first")
-			}
-			s.Stream16 = args[0] == "16"
-			if err := save(path, s); err != nil {
-				return fail(err)
-			}
-			return reply()
-
 		default:
 			return q2spot.Reply{Status: "unsupported", Message: "Action unavailable"}
 		}

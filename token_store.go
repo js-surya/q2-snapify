@@ -89,10 +89,26 @@ func (s tokenStore) read() (string, bool, error) {
 	return secret.Token, true, nil
 }
 
-// where says where the token is for Settings, without asking Vault: the plain file, or Vault.
+// where says where the token is for Settings: the plain file, Vault, or nowhere. Vault gets a
+// second to answer, so a stuck Vault can't hold up the page; then the token is taken as there.
 func (s tokenStore) where() string {
 	if _, err := os.Stat(s.plain); err == nil {
 		return "On the card, unencrypted: install Vault to seal it"
+	}
+	saved := make(chan bool, 1)
+	go func() {
+		b, err := s.get()
+		var secret struct {
+			Token string `json:"encore_token"`
+		}
+		saved <- err == nil && json.Unmarshal(b, &secret) == nil && secret.Token != ""
+	}()
+	select {
+	case ok := <-saved:
+		if !ok {
+			return "Not set"
+		}
+	case <-time.After(time.Second):
 	}
 	return "Stored in Vault"
 }

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -15,11 +18,15 @@ import (
 const (
 	spotifyApp   = "/mnt/mmc/.librespot"
 	catalogCache = "/mnt/mmc/.snapify/cache"
+
+	catalogModePath    = "/tmp/q2-catalog.mode"
+	catalogStatePath   = "/tmp/q2-catalog.state"
+	catalogControlPath = "/tmp/q2-catalog.control.sock"
 )
 
 func runCatalog(ctx context.Context) {
+	const mode = "encore" // the helper only browses; Encore plays
 	for ctx.Err() == nil {
-		mode := backendName()
 		binary := filepath.Join(spotifyApp, "q2-librespot")
 		copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache)
 		log, err := os.OpenFile("/tmp/q2-catalog.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -41,7 +48,6 @@ func runCatalog(ctx context.Context) {
 		os.Remove(catalogStatePath)
 		os.Remove(catalogStatePath + ".jpg")
 		os.Remove(catalogModePath)
-		changed := false
 		if err := command.Start(); err == nil {
 			exited := make(chan error, 1)
 			go func() { exited <- command.Wait() }()
@@ -57,12 +63,6 @@ func runCatalog(ctx context.Context) {
 				case <-exited:
 					break child
 				case <-ticker.C:
-					if backendName() != mode {
-						changed = true
-						cancel()
-						<-exited
-						break child
-					}
 					if !ready {
 						if _, err := os.Stat(catalogSocket); err == nil {
 							if atomicWrite(catalogModePath, []byte(mode+"\n")) == nil {
@@ -78,9 +78,6 @@ func runCatalog(ctx context.Context) {
 		cancel()
 		os.Remove(catalogModePath)
 		log.Close()
-		if changed {
-			continue
-		}
 		select {
 		case <-ctx.Done():
 			return
@@ -112,4 +109,46 @@ func copyLogin(from, to string) bool {
 		}
 	}
 	return ownErr == nil
+}
+
+func catalogReady(ctx context.Context, mode string) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	for {
+		b, _ := os.ReadFile(catalogModePath)
+		if strings.TrimSpace(string(b)) == mode {
+			if _, err := os.Stat(catalogSocket); err == nil {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("Local Spotify did not finish switching; reopen Spotify")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+func catalogView(raw []byte, now int64) nativeView {
+	fields := make(map[string]string)
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		key, value, found := strings.Cut(line, "=")
+		if found {
+			fields[key] = value
+		}
+	}
+	number := func(key string) int { n, _ := strconv.Atoi(fields[key]); return n }
+	v := nativeView{Track: fields["track"], Title: fields["title"], Artist: fields["artist"], Album: fields["album"],
+		Duration: number("duration"), Position: number("position"), Playing: fields["state"] == "playing"}
+	if v.Playing {
+		at, _ := strconv.ParseInt(fields["at"], 10, 64)
+		if at > 0 && now >= at {
+			v.Position += int(now - at)
+		}
+	}
+	v.Position = max(0, min(v.Position, v.Duration))
+	if fields["cover"] == "1" {
+		v.Cover = catalogStatePath + ".jpg"
+	}
+	return v
 }

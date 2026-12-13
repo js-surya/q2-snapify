@@ -125,11 +125,24 @@ func TestNoTokenSaved(t *testing.T) {
 func TestTokenWhereNamesThePlainFile(t *testing.T) {
 	v := &fakeVault{err: vault.ErrNoVault}
 	s := v.store(t.TempDir())
-	if s.where() != "Stored in Vault" {
+	s.save("tok")
+	if s.where() != "On the card, unencrypted: install Vault to seal it" {
 		t.Fatal(s.where())
 	}
-	s.save("tok")
-	if s.where() == "Stored in Vault" {
-		t.Fatal("a plain token is labelled as in Vault")
+}
+
+func TestTokenWhereSaysNotSetWithoutAToken(t *testing.T) {
+	for name, v := range map[string]*fakeVault{
+		"no Vault":           {err: vault.ErrNoVault},
+		"Vault, no secret":   {},
+		"Vault, other token": {secret: []byte(`{"other":"x"}`)},
+	} {
+		if got := v.store(t.TempDir()).where(); got != "Not set" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	v := &fakeVault{secret: []byte(`{"encore_token":"tok"}`)}
+	if got := v.store(t.TempDir()).where(); got != "Stored in Vault" {
+		t.Fatal(got)
 	}
 }

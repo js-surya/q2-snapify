@@ -87,7 +87,6 @@ func TestBriefRemotePauseKeepsThePipeline(t *testing.T) {
 	now := time.Now()
 	playing := nativeView{Playing: true}
 	paused := nativeView{}
-	local := nativeView{Local: true, Playing: true}
 	if pauseStopsAudio(playing, time.Time{}, now) {
 		t.Fatal("playing never stops audio")
 	}
@@ -96,8 +95,5 @@ func TestBriefRemotePauseKeepsThePipeline(t *testing.T) {
 	}
 	if !pauseStopsAudio(paused, now.Add(-2*time.Second), now) {
 		t.Fatal("a real pause stops audio")
-	}
-	if !pauseStopsAudio(local, time.Time{}, now) {
-		t.Fatal("local playback stops Snapify audio at once")
 	}
 }

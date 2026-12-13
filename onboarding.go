@@ -18,6 +18,12 @@ import (
 	"github.com/js-surya/q2-snapify/internal/qr"
 )
 
+// The phone setup page's port, and the file the Q2's QR screen reads.
+const (
+	pairingPort   = "8888"
+	pairStateFile = "/tmp/q2-snapify.state"
+)
+
 type phoneSetup struct {
 	mu     sync.Mutex
 	server *http.Server
