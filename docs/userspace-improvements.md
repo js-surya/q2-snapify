@@ -104,7 +104,8 @@ original Spotify source quality or audible output.
 ## Optional lower-bandwidth server stream
 
 This needs the earlier patched Encore image, which is no longer part of the
-[server setup](server-setup.md). The stock-image setup has no 16-bit stream:
+[server setup](server-setup.md); its files are at the git tag
+`legacy-patched-server`. The stock-image setup has no 16-bit stream:
 16-bit music already arrives unaltered in its 32-bit PCM.
 
 The patched Encore image can run an additional 44.1 kHz/16-bit FLAC source on

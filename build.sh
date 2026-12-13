@@ -34,11 +34,9 @@ with ZipFile(root / "q2-snapify.zip", "w", ZIP_DEFLATED) as archive:
         info.external_attr = (0o100000 | (path.stat().st_mode & 0o777)) << 16
         archive.writestr(info, path.read_bytes(), ZIP_DEFLATED)
 
-with ZipFile(root / "snapify-server-setup.zip", "w", ZIP_DEFLATED) as archive:
-    for name in ("Dockerfile", "snapcast-pipewire-24.patch", "30-snapify-clock.conf", "soloist-sink.conf", ".dockerignore", "snapserver16.conf", "stream16.bundle", "stream16/run", "stream16/type", "stream16/dependencies.d/pipewire", "stream16/dependencies.d/wireplumber"):
-        archive.write(Path("server/encore") / name, "snapify-server/" + name)
-    archive.write("server/encore/compose.snapify.yaml", "compose.snapify.yaml")
-    for name in ("lossless-audio.md", "24-bit-validation.md", "userspace-improvements.md"):
-        archive.write(Path("docs") / name, name)
-    archive.writestr("README.md", "# Snapify server setup\n\nFollow [the setup guide](lossless-audio.md). See [validation results](24-bit-validation.md).\n")
+server = Path("server/encore/snapify-server.sh").read_bytes()
+(root / "snapify-server.sh").write_bytes(server)
+(root / "snapify-server.sh").chmod(0o755)
+import hashlib
+(root / "snapify-server.sh.sha256").write_text(f"{hashlib.sha256(server).hexdigest()}  snapify-server.sh\n")
 PY

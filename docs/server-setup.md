@@ -20,14 +20,19 @@ or Tailscale? See [manual setup](server-manual.md).
 
 ## Run the script
 
-The script is a release asset. Download it, check it, then run it. Replace
-`vX.Y` and the checksum with the values from the release page:
+The script is a release asset. Download it with its checksum, check it, then
+run it. Replace `vX.Y` with the release you're installing:
 
 ```sh
-curl -fsSLO https://github.com/js-surya/q2-snapify/releases/download/vX.Y/snapify-server.sh
-echo "<sha256 from the release page>  snapify-server.sh" | sha256sum -c
+base=https://github.com/js-surya/q2-snapify/releases/download/vX.Y
+curl -fsSLO "$base/snapify-server.sh" -fsSLO "$base/snapify-server.sh.sha256"
+sha256sum -c snapify-server.sh.sha256
 bash snapify-server.sh
 ```
+
+Running a script on your server is your decision: read it first if you can.
+It backs up what it changes and `--undo` puts it back, but you are responsible
+for your server.
 
 Run it as your normal user. If Docker needs `sudo`, the script uses it for its
 Docker commands only.

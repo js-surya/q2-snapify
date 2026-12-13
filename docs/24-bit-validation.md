@@ -47,6 +47,9 @@ output.
 
 ## Earlier setup: patched Snapserver, 24-bit FLAC
 
+The patched build's files are no longer in the main branch. The git tag
+`legacy-patched-server` has them.
+
 Validated on a Raspberry Pi 5 running Encore in Docker and a physical Shanling
 Q2 using Snapify's wired-headphone backend. The custom image uses Snapcast
 0.35.0, source commit `f12373479243e93a97237592d6a3703539ec41d5`, with the

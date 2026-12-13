@@ -1,9 +1,0 @@
-#!/command/with-contenv sh
-set -eu
-# Optional separate endpoint; the normal 24-bit stream remains unchanged.
-if [ "${SNAPIFY_16BIT_STREAM:-0}" != 1 ]; then
-    exec sleep infinity
-fi
-/usr/local/bin/wait-for-sink
-mkdir -p /tmp/snapify16
-exec snapserver -c /etc/snapserver16.conf

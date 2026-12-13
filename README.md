@@ -82,7 +82,8 @@ python3 -B tests/test_install.py
 ./build.sh
 ```
 
-Outputs are `dist/q2-snapify.zip` and `dist/snapify-server-setup.zip`.
+Outputs are `dist/q2-snapify.zip`, and `dist/snapify-server.sh` with its
+`dist/snapify-server.sh.sha256` for the release.
 Packaging uses explicit file lists. Runtime settings, saved sessions and
 Spotify backups are excluded. The MIPS build includes the Q2 NaN2008 ELF flag.
 
