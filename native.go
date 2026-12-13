@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -123,6 +124,9 @@ func runNative(ctx context.Context) error {
 	if !catalogInstalled() {
 		return errors.New("Original Spotify browsing backend is missing")
 	}
+	if transport, err := caTransport("/mnt/mmc/.snapify"); err == nil {
+		snapcastHTTP = &http.Client{Transport: transport}
+	}
 	os.Remove(nativeSocket)
 	sock, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: nativeSocket, Net: "unixgram"})
 	if err != nil {
@@ -161,6 +165,7 @@ func runNative(ctx context.Context) error {
 	var pausedLocally bool
 	var currentOutput audioRoute
 	var currentServer, currentID string
+	var depthTrack string
 	var outputProblem string
 	var reportMu sync.Mutex
 	var report streamReport
@@ -292,6 +297,10 @@ func runNative(ctx context.Context) error {
 			if cancelAudio != nil && (!route.sameDestination(currentOutput) || view.Server != currentServer || view.ID != currentID) {
 				stopAudio()
 			}
+			if view.Track != depthTrack {
+				receivedDepth.reset()
+				depthTrack = view.Track
+			}
 			rendered := view
 			if active && !view.Local {
 				reportMu.Lock()
@@ -299,7 +308,9 @@ func runNative(ctx context.Context) error {
 				if report.Chunks == 0 {
 					latency = route.options.BufferMS
 				}
-				telemetry, _ := json.Marshal(report)
+				withDepth := report
+				withDepth.Depth = receivedDepth.label()
+				telemetry, _ := json.Marshal(withDepth)
 				reportMu.Unlock()
 				rendered.Position = max(0, min(view.Duration, view.Position-latency-route.options.SyncOffsetMS))
 				if atomicWrite("/tmp/q2-snapify.audio.json", telemetry) == nil {
@@ -334,7 +345,11 @@ func runNative(ctx context.Context) error {
 						if !route.sameDestination(selected) {
 							return nil, errors.New("audio output changed while starting playback")
 						}
-						return openAudio(audioCtx, selected, f, header)
+						out, err := openAudio(audioCtx, selected, f, header)
+						if err == nil && f.raw && f.bits == 32 {
+							out = checkedOutput{out, &receivedDepth}
+						}
+						return out, err
 					}, streamOptions{BufferMS: route.options.BufferMS, Report: func(r streamReport) { reportMu.Lock(); report = r; reportMu.Unlock() }})
 				}(view, route)
 			}

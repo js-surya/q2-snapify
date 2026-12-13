@@ -16,6 +16,8 @@ type streamReport struct {
 	DelayMS     int   `json:"estimated_delay_ms"`
 	MaxJitterMS int   `json:"max_jitter_ms"`
 	Chunks      int64 `json:"chunks"`
+	// Depth is what the samples show about the current track, from depthCheck.
+	Depth string `json:"depth,omitempty"`
 }
 
 type streamOptions struct {

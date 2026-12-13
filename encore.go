@@ -60,6 +60,7 @@ func (i soloEntity) track() spotifyItem {
 type soloEvent struct {
 	Type, Status string
 	IsActive     *bool `json:"is_active"`
+	Volume       *int  `json:"volume"`
 	Item         *soloEntity
 	Context      *soloEntity
 	Position     *struct {
@@ -272,6 +273,11 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 					var event soloEvent
 					if json.Unmarshal(b, &event) == nil {
 						e.apply(event, time.Now())
+						if event.Volume != nil {
+							if current, err := load(path); err == nil && volumeNeedsReset(event, current.Audio) {
+								e.command(ctx, "set_volume", map[string]any{"volume": 100})
+							}
+						}
 					}
 				}
 				stopHeartbeat()

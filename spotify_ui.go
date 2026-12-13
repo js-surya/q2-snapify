@@ -373,7 +373,7 @@ func spotifyPageReply(ctx context.Context, c *spotifyClient, p *spotifyPairing, 
 		if err := c.play(ctx, s, arg(0)); err != nil {
 			return bad(err)
 		}
-		if s.Server != "" {
+		if s.activeServer() != "" {
 			if err := startAudio(); err != nil {
 				return failure("Spotify started. " + err.Error()), true
 			}
@@ -395,7 +395,7 @@ func spotifyPageReply(ctx context.Context, c *spotifyClient, p *spotifyPairing, 
 		if err := c.control(ctx, s, cmd); err != nil {
 			return bad(err)
 		}
-		if cmd == "resume" && s.Server != "" {
+		if cmd == "resume" && s.activeServer() != "" {
 			if err := startAudio(); err != nil {
 				return failure("Spotify resumed. " + err.Error()), true
 			}
@@ -439,7 +439,7 @@ func spotifyPageReply(ctx context.Context, c *spotifyClient, p *spotifyPairing, 
 		title.Context = state.Item.URI
 		covers.row(title, *state.Item)
 		primary := action("sp-control", label, cmd)
-		if s.Server != "" && state.IsPlaying && q2AudioState() != "playing" {
+		if s.activeServer() != "" && state.IsPlaying && q2AudioState() != "playing" {
 			primary = action("listen", "Listen on Q2", "")
 		}
 		if state.Item.Duration > 0 {

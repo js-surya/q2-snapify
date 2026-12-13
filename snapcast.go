@@ -9,7 +9,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 const (
@@ -136,13 +141,46 @@ type client struct {
 	addr, id string
 }
 
+// snapcastHTTP carries WebSocket audio. main replaces it with the client that
+// trusts the card's CA bundle. It has no overall timeout: the stream is long-lived.
+var snapcastHTTP = &http.Client{}
+
+// encoreStreamAddress is Snapcast's audio WebSocket as Encore forwards it:
+// the Encore control address with the path /stream.
+func encoreStreamAddress(encore string) string {
+	u, err := url.Parse(strings.TrimSpace(encore))
+	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/stream"}).String()
+}
+
+// dialSnapcast opens a host:port stream, or a ws:// or wss:// Snapcast WebSocket
+// whose binary frames carry the same messages.
+func dialSnapcast(ctx context.Context, addr string) (net.Conn, error) {
+	if strings.HasPrefix(addr, "ws://") || strings.HasPrefix(addr, "wss://") {
+		dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		ws, response, err := websocket.Dial(dialCtx, addr, &websocket.DialOptions{HTTPClient: snapcastHTTP})
+		if err != nil {
+			if response != nil && response.StatusCode == http.StatusNotFound {
+				return nil, errors.New("Encore has no audio stream: turn on its Listener")
+			}
+			return nil, err
+		}
+		ws.SetReadLimit(1 << 20)
+		return websocket.NetConn(ctx, ws, websocket.MessageBinary), nil
+	}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	return dialer.DialContext(ctx, "tcp", addr)
+}
+
 func (c client) stream(ctx context.Context, probe bool, update func(string), start func(format, []byte) (io.WriteCloser, error)) error {
 	return c.streamWithOptions(ctx, probe, update, start, streamOptions{})
 }
 
 func (c client) streamWithOptions(ctx context.Context, probe bool, update func(string), start func(format, []byte) (io.WriteCloser, error), options streamOptions) error {
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", c.addr)
+	conn, err := dialSnapcast(ctx, c.addr)
 	if err != nil {
 		return err
 	}

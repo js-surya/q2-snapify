@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -35,6 +36,15 @@ type settings struct {
 	Audio           playbackOptions `json:"audio,omitempty"`
 	Server16        string          `json:"server_16,omitempty"`
 	Stream16        bool            `json:"stream_16,omitempty"`
+}
+
+// serverAddress is the Primary Snapcast server field: blank means audio
+// through Encore's /stream.
+func serverAddress(s string) (string, error) {
+	if strings.TrimSpace(s) == "" {
+		return "", nil
+	}
+	return address(s)
 }
 
 func address(s string) (string, error) {
@@ -136,6 +146,7 @@ func serve(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	snapcastHTTP = &http.Client{Transport: spotify.http.Transport}
 	spotify.art, _ = newArtwork(ctx, spotify.http)
 	nativeArt, _ := newArtwork(ctx, spotify.http)
 	encore := new(encoreClient)
@@ -176,7 +187,7 @@ func serve(ctx context.Context, path string) error {
 				}
 				s.EncoreURL = value
 			case "server":
-				s.Server, err = address(value)
+				s.Server, err = serverAddress(value)
 			case "server-16":
 				if value == "" {
 					s.Server16 = ""
@@ -473,7 +484,11 @@ func serve(ctx context.Context, path string) error {
 			if label == "" {
 				label = "Set server address"
 			}
-			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Primary Snapcast server", Subtitle: s.Server, Position: s.Server},
+			primary := s.Server
+			if primary == "" {
+				primary = "Blank: audio through Encore"
+			}
+			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Primary Snapcast server", Subtitle: primary, Position: s.Server},
 				{Kind: "field", URI: "server-16", Title: "16-bit server (optional)", Subtitle: s.Server16, Position: s.Server16}, info("Active stream", label)}
 			rows = append(rows, list("audio-options", "Playback preferences", "", ""))
 			if s.activeServer() != "" {
@@ -490,11 +505,23 @@ func serve(ctx context.Context, path string) error {
 			if s.Stream16 {
 				network = "16-bit stream"
 			}
-			return reply(info("Network stream", network), action("stream-depth", "Use primary stream", "primary"), action("stream-depth", "Use 16-bit server stream", "16"), info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
+			rows := bitPerfectRows(p, recentDepth())
+			return reply(append(rows, info("Network stream", network), action("stream-depth", "Use primary stream", "primary"), action("stream-depth", "Use 16-bit server stream", "16"), info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
 				action("buffer", "Low latency · 150 ms", "150"), action("buffer", "Balanced · 350 ms", "350"), action("buffer", "High stability · 800 ms", "800"),
 				info("Wired output", depth), action("depth", "Preserve source bit depth", "0"), action("depth", "Use 16-bit output", "16"),
 				info("Headroom", fmt.Sprintf("%d dB", p.TrimDB)), action("trim", "No digital trim", "0"), action("trim", "Headroom · -3 dB", "-3"), action("trim", "Headroom · -6 dB", "-6"),
-				q2spot.Row{Kind: "field", URI: "sync-offset", Title: "Extra sync delay (ms)", Position: strconv.Itoa(p.SyncOffsetMS)})
+				q2spot.Row{Kind: "field", URI: "sync-offset", Title: "Extra sync delay (ms)", Position: strconv.Itoa(p.SyncOffsetMS)})...)
+		case "spotify-volume":
+			if len(args) != 1 {
+				return failure("Choose how Spotify volume works")
+			}
+			if err := setSpotifyVolume(&s, args[0]); err != nil {
+				return fail(err)
+			}
+			if err := save(path, s); err != nil {
+				return fail(err)
+			}
+			return reply()
 		case "buffer", "depth", "trim", "sync-offset":
 			if len(args) != 1 {
 				return failure("Choose a playback preference")

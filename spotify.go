@@ -45,7 +45,9 @@ type spotifyClient struct {
 	remove              func() error
 }
 
-func newSpotifyClient(dir string) (*spotifyClient, error) {
+// caTransport trusts the system roots plus the card's cacert.pem: the Q2 has
+// no CA bundle of its own.
+func caTransport(dir string) (*http.Transport, error) {
 	roots, err := x509.SystemCertPool()
 	if err != nil || roots == nil {
 		roots = x509.NewCertPool()
@@ -57,6 +59,14 @@ func newSpotifyClient(dir string) (*spotifyClient, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	return transport, nil
+}
+
+func newSpotifyClient(dir string) (*spotifyClient, error) {
+	transport, err := caTransport(dir)
+	if err != nil {
+		return nil, err
+	}
 	return &spotifyClient{
 		http: &http.Client{Transport: transport, Timeout: 8 * time.Second,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }},
