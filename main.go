@@ -148,6 +148,7 @@ func serve(ctx context.Context, path string) error {
 	nativeArt, _ := newArtwork(ctx, spotify.http)
 	encore := new(encoreClient)
 	go encore.run(ctx, spotify.http, path)
+	go encoreTokens.moveIntoVault(ctx, 30*time.Second)
 	pairing := &spotifyPairing{client: spotify}
 	defer pairing.stop()
 	phone := new(phoneSetup)
@@ -454,7 +455,7 @@ func serve(ctx context.Context, path string) error {
 				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: append(setupRows, []q2spot.Row{
 					info("Encore", encore.status()),
 					q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Subtitle: s.EncoreURL, Position: s.EncoreURL},
-					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: "Stored in Vault"},
+					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
 					list("audio", "Snapcast connection", "", ""),
 					list("maintenance", "Maintenance", "", ""),
 				}...)}
@@ -462,7 +463,7 @@ func serve(ctx context.Context, path string) error {
 			return reply(append(setupRows, []q2spot.Row{
 				info("Set up Encore", "Run the server script, or enter its address and token"),
 				q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Position: s.EncoreURL},
-				q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: "Stored in Vault"},
+				q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
 				list("audio", "Snapcast connection", "", ""),
 				list("maintenance", "Maintenance", "", ""),
 			}...)...)

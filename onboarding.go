@@ -116,11 +116,11 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 			return
 		}
 		if err := save(endpoint, token, server); err != nil {
-			http.Error(w, "Could not save setup. Check Vault on the Q2 and try again.", http.StatusServiceUnavailable)
+			http.Error(w, "Could not save setup. Check the Q2 and try again.", http.StatusServiceUnavailable)
 			return
 		}
 		used = true
-		fmt.Fprintln(w, "Saved securely in Vault. Open Snapify on your Q2 and play a song.")
+		fmt.Fprintln(w, "Saved. Open Snapify on your Q2 and play a song.")
 		if completed != nil {
 			completed()
 		}
@@ -186,7 +186,7 @@ func (p *phoneSetup) start(ctx context.Context, save func(string, string, string
 
 const setupForm = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Snapify setup</title>
 <style>body{font:17px system-ui;max-width:32rem;margin:3rem auto;padding:0 1.2rem;background:#141819;color:#f3f5f3}label{display:block;margin:1.3rem 0 .4rem}input,button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.5rem;border:1px solid #737e79}button{margin-top:1.5rem;background:#c1e9b9;color:#172215;font-weight:600}p{line-height:1.5}</style>
-<h1>Connect your Q2</h1><p>Use your own Encore server and control token. The token is saved in Q2 Vault. This one-use form expires after five minutes.</p>
+<h1>Connect your Q2</h1><p>Use your own Encore server and control token. The token is saved in Q2 Vault, or on the card until Vault is installed. This one-use form expires after five minutes.</p>
 <form method="post" autocomplete="off"><label for="encore">Encore WebSocket</label><input id="encore" name="encore" type="text" placeholder="wss://encore.example/" required maxlength="2048" spellcheck="false">
 <label for="token">Encore control token</label><input id="token" name="token" type="password" autocomplete="new-password" required maxlength="2048">
 <label for="snapcast">Snapcast audio address (optional)</label><input id="snapcast" name="snapcast" type="text" placeholder="Blank: audio through Encore" maxlength="255" spellcheck="false">

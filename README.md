@@ -6,8 +6,9 @@ Snapify is a **Snapify** row on the Q2's Streaming page. It browses Spotify with
 the Spotify card app's librespot, and plays through Encore: Spotify's official
 Soloist client plays on your server, and Snapcast carries its audio to the Q2
 through Encore's own address. The Q2's Now Playing, buttons and scrubbing work
-as for any card app. Your Encore control token is stored in
-[Q2 Vault](https://github.com/js-surya/q2-vault).
+as for any card app. Your Encore control token is sealed in
+[Q2 Vault](https://github.com/js-surya/q2-vault) when it's installed, else kept
+in a plain file on the card and moved into Vault once you install it.
 
 **Spotify Premium is required.** Snapify does not implement a bypass of
 Spotify's PlayPlay DRM: Soloist handles playback and decryption, and Snapify
@@ -79,7 +80,8 @@ or librespot. You use your own server and account.
   needed. The firmware's sink plays 16-bit, and Bluetooth itself re-encodes
   the audio with the headphones' codec, so it isn't bit-perfect there; the
   "unaltered" check still describes what arrived from Encore.
-- Encore connection status, automatic reconnect and Vault-backed token storage.
+- Encore connection status, automatic reconnect, and the token in Vault, or
+  on the card until Vault is installed.
 
 ## Current limits
 

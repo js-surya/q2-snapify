@@ -53,7 +53,8 @@ The script works in six steps and says what it's doing at each:
 6. **Link your Q2.** On the Q2, open **Snapify → Settings → Set up from your
    phone**. It shows an address and a six-digit PIN. Type both into the
    script, and the address the Q2 should use for this server. The script sends
-   the Encore address and control token straight to the Q2's Vault.
+   the Encore address and control token straight to the Q2, which seals the
+   token in Vault if it's installed.
 
 Then play a song on the Q2. **Snapify → Settings → Snapcast connection → Playback
 preferences → Receiving** shows what reached the Q2 for the current track.

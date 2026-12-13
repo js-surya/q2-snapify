@@ -17,8 +17,11 @@ is an independent project, not endorsed by Spotify.
 - The **Spotify** card app from **Library → App Store**, opened once and
   signed in. Snapify browses with its librespot and a copy of its login. It
   never runs or changes the Spotify app.
-- [Q2 Vault](https://github.com/js-surya/q2-vault/releases), which keeps the
-  Encore control token.
+- Recommended: [Q2 Vault](https://github.com/js-surya/q2-vault/releases), which
+  seals the Encore control token. Without it the token is kept unencrypted in
+  `.snapify/encore-token`, where anyone with the card can read it. Install
+  Vault later and Snapify moves the token in within a minute and deletes that
+  file; **Snapify → Settings** shows where the token is.
 - Your own [Encore](https://github.com/applied-chaos/encore) server with Spotify
   Premium and a Soloist API key: see
   [how to get one](../README.md#get-a-soloist-api-key) and [server setup](server-setup.md).
@@ -47,7 +50,7 @@ your own Compose files, a reverse proxy or Tailscale? See
 The script's last step links the Q2: on the Q2, open
 **Snapify → Settings → Set up from your phone** and type the address and PIN it
 shows into the script. A phone on the same Wi-Fi can also scan the code there
-and fill in a one-use form. Both send the values straight to the Q2's Vault,
+and fill in a one-use form. Both send the values straight to the Q2 (into Vault when it's installed),
 expire after five minutes, and use plain HTTP, so use them on a trusted network
 only. Wi-Fi client isolation can block them.
 
@@ -114,9 +117,10 @@ still shows Now Playing and controls.
 
 ## Uninstall
 
-Stop Snapify from its row, or shut down. Remove the `.snapify` folder, and its
-saved token through Vault if you no longer need it: removing the folder alone
-doesn't delete the encrypted token Vault holds. The Spotify app is unaffected.
+Stop Snapify from its row, or shut down. Remove the `.snapify` folder (with a
+token kept outside Vault, `encore-token` goes with it), and its saved token
+through Vault if you no longer need it: removing the folder alone doesn't
+delete the encrypted token Vault holds. The Spotify app is unaffected.
 
 Earlier versions of Snapify replaced the Spotify launcher in `.spotify`. On Q2
 Pod 2.0.2 the Spotify card app moves its login out of `.spotify` and deletes
@@ -127,9 +131,9 @@ and `.snapify/q2-catalog` files are no longer used and can be deleted.
 
 | Symptom | Check |
 |---|---|
-| No Snapify row | `.snapify/q2app` is directly below the card root, Vault is installed, and Q2 Pod is 2.0.2 or later. |
+| No Snapify row | `.snapify/q2app` is directly below the card root, and Q2 Pod is 2.0.2 or later. |
 | "Install Spotify from the App Store" | Install the Spotify card app, open it once and sign in. |
-| Vault or token error | Vault is running and the full Encore control token was saved. |
+| Vault or token error | The full Encore control token was saved. With Vault installed, Vault is running. |
 | Encore rejects the token | Use the control token, not the console password, API key or read-only token. |
 | Cannot reach Encore | Check the Q2's Wi-Fi, the address and port, the HTTPS/WSS endpoint and the Tailscale route. |
 | Connected but silent | Encore's Listener is on (the server script turns it on), Soloist is paired and playing, and the Snapcast server field is blank or correct. |

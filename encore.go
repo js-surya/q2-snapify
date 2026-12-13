@@ -8,7 +8,6 @@ import (
 	"errors"
 	"github.com/coder/websocket"
 	"github.com/js-surya/q2-snapify/internal/q2spot"
-	"github.com/js-surya/q2-snapify/internal/vault"
 	"log"
 	"net"
 	"net/http"
@@ -137,36 +136,12 @@ func (e *encoreClient) apply(event soloEvent, now time.Time) {
 	}
 }
 func encoreToken() (string, error) {
-	b, err := vault.Get()
-	if err != nil {
-		return "", errors.New("Save the Encore control token in Snapify → Settings")
-	}
-	var secret struct {
-		Token string `json:"encore_token"`
-	}
-	if json.Unmarshal(b, &secret) != nil || secret.Token == "" {
-		return "", errors.New("Save the Encore control token in Snapify → Settings")
-	}
-	return secret.Token, nil
+	token, _, err := encoreTokens.read()
+	return token, err
 }
-func saveEncoreToken(token string) error {
-	b, err := vault.Get()
-	data := map[string]json.RawMessage{}
-	if err == nil {
-		if json.Unmarshal(b, &data) != nil {
-			return errors.New("Could not read Vault settings")
-		}
-	} else if !errors.Is(err, vault.ErrNone) {
-		return err
-	}
-	encoded, _ := json.Marshal(token)
-	data["encore_token"] = encoded
-	b, err = json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	return vault.Put(b)
-}
+
+func saveEncoreToken(token string) error { return encoreTokens.save(token) }
+
 func (e *encoreClient) setConnectionProblem(problem string) {
 	e.mu.Lock()
 	changed := e.problem != problem
