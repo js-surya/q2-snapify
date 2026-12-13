@@ -155,10 +155,49 @@ sends that token to the Q2 for you.
 
 ## How it works
 
-Snapify browses with the Spotify card app's librespot and a copy of its login.
-Playback runs on Encore: Soloist plays there, and its audio comes to the Q2
-through Encore's own address as 44.1 kHz, 32-bit PCM (about 2.8 Mbit/s). The
-Encore control token is sealed in [Q2 Vault](https://github.com/js-surya/q2-vault)
+```mermaid
+flowchart LR
+    spotify(["Spotify's servers"])
+
+    subgraph server["Your server: Encore in Docker"]
+        soloist["Soloist<br/>Spotify's official player"]
+        sink["Audio graph<br/>fixed at 44.1 kHz"]
+        snapcast["Snapcast<br/>32-bit PCM"]
+        encore["Encore's address<br/>control and /stream"]
+        soloist --> sink --> snapcast --> encore
+    end
+
+    subgraph q2["Shanling Q2"]
+        librespot["Spotify card app's<br/>librespot"]
+        snapify["Snapify"]
+        out["Headphone jack, 24-bit<br/>Bluetooth or USB, 16-bit"]
+        vault[("Q2 Vault<br/>Encore token")]
+        librespot -- "browse, search, art" --> snapify
+        vault -.- snapify
+        snapify --> out
+    end
+
+    spotify -- "lossless audio" --> soloist
+    spotify -- "catalogue" --> librespot
+    snapify -- "play, pause, skip, seek" --> encore
+    encore -- "audio, sample for sample" --> snapify
+```
+
+1. **Browsing** happens on the Q2: Snapify asks the Spotify card app's
+   librespot, read-only and with a copy of its login, for your library,
+   search and artwork.
+2. **Playing** happens on your server: when you pick a song, Snapify tells
+   Encore, with its control token, and Spotify's official Soloist client plays
+   it there. Soloist handles Spotify's DRM; Snapify never sees it.
+3. **The audio** goes from Soloist into an audio graph fixed at Spotify's
+   44.1 kHz, so nothing is resampled. Snapcast sends it as 32-bit PCM, which
+   carries 16-bit and 24-bit music exactly, through Encore's own address
+   (`/stream`, about 2.8 Mbit/s): at home, or anywhere through Tailscale.
+4. **The Q2** plays what arrives, checks each track's samples
+   ("16-bit · unaltered"), and sets the volume itself, as Spotify's is held
+   at 100%.
+
+The Encore control token is sealed in [Q2 Vault](https://github.com/js-surya/q2-vault)
 when it's installed, else kept on the card and moved into Vault once you
 install it.
 
