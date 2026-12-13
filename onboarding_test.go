@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,53 @@ func TestFailedVaultSaveDoesNotConsumePhoneSetup(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != status {
 			t.Fatalf("got %d, wanted %d", w.Code, status)
+		}
+	}
+}
+
+func postSetup(h http.Handler, host, path, form string) int {
+	r := httptest.NewRequest(http.MethodPost, "http://"+host+path, strings.NewReader(form))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code
+}
+
+func TestServerScriptLinksWithoutSnapcastAddress(t *testing.T) {
+	var got []string
+	h := setupHandler("10.0.0.5:8888", "548001", func(endpoint, token, server string) error {
+		got = []string{endpoint, token, server}
+		return nil
+	}, nil)
+	if code := postSetup(h, "10.0.0.5:8888", "/setup/548001", "encore=wss%3A%2F%2Fencore.example&token=t0k"); code != 200 {
+		t.Fatal("a blank Snapcast address means audio through Encore:", code)
+	}
+	if got[0] != "wss://encore.example" || got[1] != "t0k" || got[2] != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestWrongPINsEndSetup(t *testing.T) {
+	ended := 0
+	h := setupHandler("10.0.0.5:8888", "548001", func(_, _, _ string) error { return nil }, func() { ended++ })
+	for i := 0; i < 5; i++ {
+		if postSetup(h, "10.0.0.5:8888", "/setup/00000"+strconv.Itoa(i), "") != 404 {
+			t.Fatal("wrong PIN")
+		}
+	}
+	if ended != 1 {
+		t.Fatal("five wrong PINs should end setup", ended)
+	}
+	if postSetup(h, "10.0.0.5:8888", "/setup/548001", "encore=wss%3A%2F%2Fencore.example&token=t") == 200 {
+		t.Fatal("the right PIN must not work after the lockout")
+	}
+}
+
+func TestSetupPIN(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		pin := setupPIN()
+		if len(pin) != 6 || strings.Trim(pin, "0123456789") != "" {
+			t.Fatal(pin)
 		}
 	}
 }

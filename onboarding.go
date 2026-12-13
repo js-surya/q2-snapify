@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -62,13 +64,21 @@ func setupIP() (string, error) {
 
 func setupHandler(host, secret string, save func(string, string, string) error, completed func()) http.Handler {
 	var mu sync.Mutex
-	used := false
+	used, wrong := false, 0
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
-		if r.Host != host || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.URL.Path, "/setup/")), []byte(secret)) != 1 || !strings.HasPrefix(r.URL.Path, "/setup/") {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Host != host || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.URL.Path, "/setup/")), []byte(secret)) != 1 || !strings.HasPrefix(r.URL.Path, "/setup/") || wrong >= maxWrongPINs {
+			// The PIN is short enough to type, so a few wrong guesses end setup.
+			if r.Host == host && strings.HasPrefix(r.URL.Path, "/setup/") && wrong < maxWrongPINs {
+				if wrong++; wrong == maxWrongPINs && completed != nil {
+					completed()
+				}
+			}
 			http.NotFound(w, r)
 			return
 		}
@@ -76,8 +86,6 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 			http.Error(w, "Open the setup link shown on the Q2.", http.StatusForbidden)
 			return
 		}
-		mu.Lock()
-		defer mu.Unlock()
 		if used {
 			http.Error(w, "This setup link has already been used.", http.StatusGone)
 			return
@@ -102,7 +110,7 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 			http.Error(w, "Enter a valid Encore WebSocket address and control token.", http.StatusBadRequest)
 			return
 		}
-		server, err := address(server)
+		server, err := serverAddress(server)
 		if err != nil {
 			http.Error(w, "Enter a valid Snapcast host and audio port.", http.StatusBadRequest)
 			return
@@ -119,6 +127,15 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 	})
 }
 
+const maxWrongPINs = 5
+
+// setupPIN is six random digits: easy to type into the server script, and
+// five wrong guesses end setup.
+func setupPIN() string {
+	n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	return fmt.Sprintf("%06d", n.Int64())
+}
+
 func (p *phoneSetup) start(ctx context.Context, save func(string, string, string) error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -133,7 +150,7 @@ func (p *phoneSetup) start(ctx context.Context, save func(string, string, string
 	if err != nil {
 		return errors.New("Setup port is busy; cancel other sign-in sessions first")
 	}
-	secret := randomString()
+	secret := setupPIN()
 	host := listener.Addr().String()
 	link := (&url.URL{Scheme: "http", Host: host, Path: "/setup/" + secret}).String()
 	code, err := qr.Encode([]byte(link))
@@ -141,7 +158,7 @@ func (p *phoneSetup) start(ctx context.Context, save func(string, string, string
 		listener.Close()
 		return err
 	}
-	if err := atomicWrite(pairStateFile, []byte(fmt.Sprintf("addr=%s\nqrsize=%d\nqr=%s\nnote=Scan on the same trusted Wi-Fi. Link expires in 5 minutes.\n", host, code.Size, code.Hex()))); err != nil {
+	if err := atomicWrite(pairStateFile, []byte(fmt.Sprintf("addr=%s\nqrsize=%d\nqr=%s\npin=%s\nnote=Scan with a phone, or enter the address and PIN in the server setup script. Expires in 5 minutes.\n", host, code.Size, code.Hex(), secret))); err != nil {
 		listener.Close()
 		return err
 	}
@@ -172,5 +189,5 @@ const setupForm = `<!doctype html><html lang="en"><meta charset="utf-8"><meta na
 <h1>Connect your Q2</h1><p>Use your own Encore server and control token. The token is saved in Q2 Vault. This one-use form expires after five minutes.</p>
 <form method="post" autocomplete="off"><label for="encore">Encore WebSocket</label><input id="encore" name="encore" type="text" placeholder="wss://encore.example/" required maxlength="2048" spellcheck="false">
 <label for="token">Encore control token</label><input id="token" name="token" type="password" autocomplete="new-password" required maxlength="2048">
-<label for="snapcast">Snapcast audio address</label><input id="snapcast" name="snapcast" type="text" placeholder="encore.local:1704" required maxlength="255" spellcheck="false">
+<label for="snapcast">Snapcast audio address (optional)</label><input id="snapcast" name="snapcast" type="text" placeholder="Blank: audio through Encore" maxlength="255" spellcheck="false">
 <button>Save to Q2</button></form><p>Open this page only on your trusted local Wi-Fi. No account details are sent to a third-party website.</p></html>`
