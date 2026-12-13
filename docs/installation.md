@@ -27,21 +27,12 @@ and Snapcast. This is an independent project, not endorsed by Spotify.
   replace them with your actual mount path. Windows users need a POSIX shell
   with access to the mounted card; Windows installation is not separately tested.
 
-## 1. Prepare your server
+## 1. Your server
 
-Complete Encore's normal setup and pair Soloist by selecting its device in
-Spotify on the same LAN. Enable its Snapcast output. A valid Soloist API key
-alone is not a Spotify login.
-
-For the tested 24-bit configuration, follow the [server setup guide](lossless-audio.md).
-It covers the patched Snapserver build, fixed 44.1 kHz graph and sink settings,
-verification and rollback. Download the separate server setup ZIP from this
-release and extract it beside your existing Encore Compose file.
-
-A working 16-bit FLAC server can also feed Snapify. The known affected stock
-Snapserver native PipeWire reader must not be changed to 24-bit without the
-server fix. The Encore external-server feeder's defaults are 48 kHz/16-bit;
-changing only a downstream server declaration cannot recover discarded bits.
+The server is set up separately, by one script: see [server setup](server-setup.md),
+or [manual setup](server-manual.md) for your own Compose files, a reverse proxy
+or Tailscale. Install the card package first: the script's last step links
+the Q2.
 
 ## 2. Back up and extract the card package
 
@@ -94,58 +85,51 @@ Safely eject the card, put it in the Q2 and boot it.
 
 ## 4. Configure your connection
 
-In Encore, open **Settings → Soloist**, and reveal/copy the **WebSocket auth
-token**. Use the full control token (`proxy.token`), not the read-only listener
-token. This is separate from the Soloist API key and your Encore web password.
-See [Encore's control authentication](https://github.com/applied-chaos/encore/blob/main/site/advanced/websocket.md).
+The server script links the Q2 for you: on the Q2, open
+**Streaming → Snapify Setup → Set up from your phone** and type the address and
+PIN it shows into the script. A phone on the same Wi-Fi can also scan the code
+there and fill in a one-use form. Both send the values straight to the Q2's
+Vault, expire after five minutes, and use plain HTTP, so use them on a trusted
+network only. Wi-Fi client isolation can block them.
 
-On the Q2, open **Streaming → Snapify Setup**:
+To enter the values by hand, open **Streaming → Snapify Setup**:
 
-1. Set **Encore WebSocket**, for example `ws://encore.local/` on a trusted LAN,
-   or your own reachable `wss://` endpoint. Use the port where Encore's web
-   console listens. Do not append `?token=...`; the token is entered separately.
-2. Set **Encore control token**. Snapify stores it through Vault.
-3. Open **Snapcast connection**, enter your server host and audio port (normally
-   `encore.local:1704`), and choose **Test connection**. A successful test reports
-   the received FLAC sample rate and bit depth.
+1. Set **Encore WebSocket** to your Encore address: `ws://` and the server's
+   address and console port on a LAN, or your own `wss://` address through
+   HTTPS or Tailscale. Don't add `?token=...`.
+2. Set **Encore control token** to the full control token: `proxy.token` in
+   Encore's `config.yaml`, also under **Settings → Soloist** in Encore's console.
+   It is not the read-only token, the console password or the Soloist API key.
+   See [Encore's control authentication](https://github.com/applied-chaos/encore/blob/main/site/advanced/websocket.md).
+3. Leave **Snapcast connection → Primary Snapcast server** blank. Snapify then
+   takes audio from the same address at `/stream`.
 4. Confirm the Encore status becomes **Connected**.
 5. Under **Playback backend**, select **Encore / Soloist**.
 6. Open **Streaming → Spotify**. On q2-v0.1, first stop Streaming Services.
    The development branch applies backend changes in place.
 
-The development branch also has **Set up with phone**: scan its QR code on
-the same trusted Wi-Fi and paste the three values into a one-use form. The
-link expires after five minutes and the token goes directly to Q2 Vault.
-Networks with client isolation may block it; manual entry remains available.
-The local form uses HTTP, so use it only on a trusted network.
-
-Use an IP address if your Q2 does not resolve `.local` names. All addresses in
-this guide are examples, not working shared servers. Each user supplies their
-own server, token, Spotify login and Soloist API key.
+All addresses in these guides are examples. Each user supplies their own
+server, token, Spotify login and Soloist API key.
 
 The Encore path reuses the original Spotify card session for browsing. You do
-not need to enter a Spotify developer client ID or use Snapify's older Web API
-sign-in prototype. That source remains in the repository but is not the setup
-path for this release.
+not need a Spotify developer client ID or Snapify's older Web API sign-in
+prototype, which remains in the repository but is not the setup path.
 
 ### Tailscale
 
-Install [Q2 Tailscale](https://github.com/js-surya/q2-tailscale) and use your own
-tailnet. Enable it on the Q2. Configure a per-host loopback forward to your
-Encore host's Snapcast port 1704 and enter the actual local forward address in
-Snapify, such as `127.0.0.1:21704` if that is the port you chose. The forward
-must be configured first; that example port is not reserved or automatic.
-
-The WebSocket control address is separate. Use your Encore HTTPS/WSS endpoint
-or another working route through your tailnet. A successful WebSocket connection
-does not prove the Snapcast port is reachable. Check both separately.
+With [Q2 Tailscale](https://github.com/js-surya/q2-tailscale) on the Q2, use your
+Encore server's `wss://` tailnet address as the Encore WebSocket and leave the
+Snapcast server blank: control and audio share that one address. No port
+forwards are needed. See [manual setup](server-manual.md#through-a-reverse-proxy-or-tailscale)
+for publishing Encore on your tailnet, and the battery cost of streaming over it.
 
 ## 5. Test playback
 
 Open a playlist in Spotify on the Q2 and select a song. Confirm audio, title,
 artwork and controls. Leave the screen and lock the Q2 to check background
-playback. If testing the 24-bit profile, also follow the server guide's running
-rate and hardware-format checks.
+playback. **Snapify Setup → Snapcast connection → Playback preferences →
+Receiving** shows "16-bit · unaltered" or "24-bit · unaltered" when the samples
+arrive as Soloist produced them.
 
 If sound also comes from a computer, close its Snapweb/Encore browser audio
 player. Snapcast can send the same stream to multiple clients. Pausing Spotify
@@ -157,7 +141,8 @@ Stop Streaming Services or shut down the device. Extract a newer card ZIP over
 its existing package files, preserving `.snapify/settings.json`,
 `.snapify/spotify-backup`, `.snapify/q2-catalog`, and Vault's data. Run the
 installer again, then reopen Spotify. Existing Encore/backend settings remain.
-The server image is updated separately using the server guide.
+The server is updated separately: Encore's own update steps keep Snapify's
+settings.
 
 Do not use the Q2 App Store's Spotify **Update** or **Remove** while expecting
 the adapter to remain installed: these can replace/delete `.spotify` files.
@@ -198,14 +183,15 @@ folder alone does not delete the encrypted credential held by Vault.
 | Vault/token error | Vault is running and the full Encore control token was saved. |
 | Encore rejects the token | Use the WebSocket auth token, not the web password, API key or read-only token. |
 | Cannot reach Encore | Check Q2 Wi-Fi, hostname/port, HTTPS/WSS endpoint and Tailscale route. |
-| Connected but silent | Test the separate Snapcast audio address; ensure Snapcast is enabled and Soloist is paired/playing. |
+| Connected but silent | Encore's Listener is on (the server script turns it on); Soloist is paired and playing; the Snapcast server field is blank or correct. |
 | Browsing unavailable | Pair the original Spotify app first; check that the original browsing helper and backup exist. |
 | Old backend still runs | On q2-v0.1, stop Streaming Services and reopen Spotify after changing modes. |
 | Retry immediately after opening Spotify | Development builds wait for the catalog helper and guard duplicate launches. Retry once after installing an update; do not start the adapter manually as root. |
-| Loud distorted 24-bit sound | Stop playback and verify the server patch. Do not use the affected stock 24-bit PipeWire source. |
+| Loud distorted sound | Stop playback. The Snapcast template must use `sampleformat=44100:32:2&codec=pcm`, not a 24-bit format: Snapcast 0.35 corrupts 24-bit PipeWire capture. |
+| Receiving says "Altered" | Spotify's volume or normalization was changed, or the track has no lossless version. See [what "unaltered" means](server-setup.md#what-unaltered-means). |
 | Sound from both Q2 and computer | Close the computer's browser audio player; it is a second Snapcast client. |
 
-When reporting a problem, include firmware, Encore and Snapserver versions,
+When reporting a problem, include firmware and Encore versions,
 connection status and audio format. Redact tokens, login/session files,
 `settings.json`, server configuration secrets and private addresses before
 sharing logs or screenshots. Development builds provide **Maintenance → Run

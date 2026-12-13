@@ -4,7 +4,7 @@ Encore / Soloist audio for Q2 Pod's native Spotify interface.
 
 Snapify keeps Spotify's browsing and Now Playing pages on the Q2. Your existing
 Spotify card backend handles browsing; Encore handles playback, queue, artwork
-and position; Snapcast carries FLAC audio. Your Encore control token is stored
+and position; Snapcast carries the audio through Encore's own address. Your Encore control token is stored
 in [Q2 Vault](https://github.com/js-surya/q2-vault).
 
 **Spotify Premium is required for this setup.** Snapify does not implement a
@@ -22,15 +22,17 @@ No firmware patch is installed by Snapify.
 
 ## Download and setup
 
-Download the card ZIP and, if using the patched 24-bit server profile, the
-server setup ZIP from [Releases](https://github.com/js-surya/q2-snapify/releases).
+1. [Install the card package](docs/installation.md) from
+   [Releases](https://github.com/js-surya/q2-snapify/releases). It keeps the
+   original Spotify backend for browsing.
+2. On your Encore server, run the [setup script](docs/server-setup.md): one
+   command for a new or existing Encore, on Encore's stock image, with `--undo`.
+3. On the Q2, open **Streaming → Snapify Setup → Set up from your phone** and
+   type the address and PIN it shows into the script. Then open **Streaming → Spotify**.
 
-1. [Install the card app and preserve the original Spotify backend](docs/installation.md).
-2. [Configure Encore, Snapcast and the 44.1 kHz/24-bit server profile](docs/lossless-audio.md).
-3. Enter your own Encore address, control token and Snapcast address in
-   **Streaming → Snapify Setup**. Select **Encore / Soloist**, then open
-   **Streaming → Spotify**. The q2-v0.1 release requires restarting Streaming
-   Services after a backend change; this development branch switches in place.
+Prefer your own Compose files, a reverse proxy or Tailscale? See
+[manual setup](docs/server-manual.md). Audio travels as 44.1 kHz, 32-bit PCM
+(about 2.8 Mbit/s), and the Q2 shows per track whether it arrived unaltered.
 
 The package does not include Spotify logins, API keys, Soloist, a prebuilt
 Encore image or the original librespot binary. You use your own server and
@@ -44,8 +46,9 @@ Spotify installation and preserves the originals for restoration.
 - Local Spotify or Encore playback, selected through Snapify Setup or Spotify's
   Settings → Playback backend while a track is loaded.
 - Bluetooth output through the firmware's existing sink and volume controls.
-- FLAC reception at 16 or 24 bits. The supplied server profile fixes the rate
-  at 44.1 kHz; it does not follow source sample-rate changes automatically.
+- Spotify Lossless at 16 or 24 bits, 44.1 kHz, received sample for sample, with
+  a per-track "16-bit · unaltered" / "24-bit · unaltered" check. Spotify's
+  volume is held at 100% so only the Q2's volume changes.
 - Encore connection status, automatic reconnect and Vault-backed token storage.
 
 ## Current limits
@@ -64,10 +67,9 @@ Spotify installation and preserves the originals for restoration.
 - Updating/removing Spotify through Q2's App Store can replace/remove the local
   adapter. Read the [update and restore instructions](docs/installation.md).
 
-FLAC transport does not prove that Spotify supplied a lossless source. The
-24-bit server fix and [physical-device validation](docs/24-bit-validation.md)
-confirm sample preservation for the tested stream segment, not the original
-track's encoding or the analogue DAC output.
+"Unaltered" means the samples Soloist produced reached the Q2 unchanged. It
+does not prove that Spotify supplied a lossless source, or check the analogue
+DAC output. See [validation](docs/24-bit-validation.md).
 
 ## Build
 
@@ -88,6 +90,5 @@ Spotify backups are excluded. The MIPS build includes the Q2 NaN2008 ELF flag.
 
 The adapter replaces files only in the user's local Spotify card installation.
 Original files are backed up. It does not modify upstream q2-spotify,
-librespot or Q2 Pod firmware. The optional server recipe builds a separate,
-locally patched Snapserver for Encore. See [NOTICE](NOTICE) and the included
+librespot or Q2 Pod firmware. The server setup uses Encore's stock image. See [NOTICE](NOTICE) and the included
 licences for attribution. Snapify is an independent project.

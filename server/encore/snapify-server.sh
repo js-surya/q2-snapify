@@ -215,7 +215,7 @@ lan_ip() { ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/
 link_q2() {
 	local q2 pin addr suggest
 	suggest="ws://$(lan_ip)$([ "$PORT" = 80 ] || echo ":$PORT")"
-	say "On the Q2: Streaming → Snapify Setup → Encore → Set up from your phone."
+	say "On the Q2: Streaming → Snapify Setup → Set up from your phone."
 	say "It shows an address and a PIN."
 	ask q2 "Q2 address shown (like 192.168.1.50:8888)"
 	ask pin "PIN"
