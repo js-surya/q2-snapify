@@ -7,6 +7,8 @@
 - For 45 seconds after start, Settings shows "Connecting to Encore" instead
   of Wi-Fi or Tailscale DNS errors, which clear on their own at boot. Token
   and address problems still show at once.
+- The app icon and the menu's row icons are mono: white on a neutral grey,
+  so they read the same in dark and Light Mode.
 
 ## q2-v0.2 — 2026-12-13
 
