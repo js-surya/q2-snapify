@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"net"
+	"os"
 	"reflect"
 	"testing"
 
@@ -64,7 +67,7 @@ func TestCardMenuListsTheBrowserAndSnapify(t *testing.T) {
 	if !reflect.DeepEqual(kinds[:2], []string{"search", "nowplaying"}) {
 		t.Fatalf("menu starts %v", kinds)
 	}
-	for _, want := range []string{"liked", "playlists", "albums", "artists", "queue", "settings", "account", "snapify-settings"} {
+	for _, want := range []string{"liked", "playlists", "albums", "artists", "queue", "settings", "account", "app-settings"} {
 		found := false
 		for _, u := range uris {
 			found = found || u == want
@@ -79,7 +82,7 @@ func TestCardMenuListsTheBrowserAndSnapify(t *testing.T) {
 		}
 	}
 	last := r.Rows[len(r.Rows)-1]
-	if last.URI != "snapify-settings" || last.Title != "Settings" {
+	if last.URI != "app-settings" || last.Title != "Settings" {
 		t.Fatalf("menu ends %#v, want Snapify's settings", last)
 	}
 }
@@ -166,7 +169,7 @@ func TestCardRouteSendsSettingsToSetup(t *testing.T) {
 		asked = append(asked, "browse:"+op)
 		return q2spot.Reply{Status: "ok"}
 	}
-	for _, op := range []string{"snapify-settings", "encore-url", "liked", "audio", "play", "maintenance", "artist"} {
+	for _, op := range []string{"app-settings", "encore-url", "liked", "audio", "play", "maintenance", "artist"} {
 		routeCard(op, []string{"x"}, setup, browse, false, true)
 	}
 	want := []string{"menu", "encore-url", "browse:liked", "audio", "browse:play", "maintenance", "browse:artist"}
@@ -177,7 +180,35 @@ func TestCardRouteSendsSettingsToSetup(t *testing.T) {
 
 func TestCardMenuWithoutSpotify(t *testing.T) {
 	r := routeCard("menu", nil, nil, nil, false, false)
-	if r.Status != "ok" || len(r.Rows) != 2 || r.Rows[0].Kind != "info" || r.Rows[1].URI != "snapify-settings" {
+	if r.Status != "ok" || len(r.Rows) != 2 || r.Rows[0].Kind != "info" || r.Rows[1].URI != "app-settings" {
 		t.Fatalf("menu without the Spotify app = %#v", r)
+	}
+}
+
+func TestSettingsFailureSaysWhy(t *testing.T) {
+	if r := settingsFailure(&net.OpError{Op: "dial", Net: "unix", Err: os.ErrNotExist}); r.Message != "Snapify Settings are starting; try again shortly" {
+		t.Fatalf("not listening yet: %q", r.Message)
+	}
+	if r := settingsFailure(errors.New("Vault is locked")); r.Status != "error" || r.Message != "Vault is locked" {
+		t.Fatalf("Settings' own answer is hidden: %#v", r)
+	}
+}
+
+// Q2 Pod keeps a level's op in 16 bytes (addon.c's lv op[16]): a longer uri arrives cut short.
+func TestCardOpsFitTheFirmware(t *testing.T) {
+	_, inner := recorder(q2spot.Reply{Status: "ok"})
+	setup := func(string, []string) q2spot.Reply { return q2spot.Reply{Status: "ok"} }
+	browse := func(op string, a []string) q2spot.Reply { return cardBrowse(op, a, inner, true) }
+	for _, spotify := range []bool{true, false} {
+		for _, row := range routeCard("menu", nil, setup, browse, true, spotify).Rows {
+			if len(row.URI) > 15 {
+				t.Fatalf("%q's op %q is cut to %q", row.Title, row.URI, row.URI[:15])
+			}
+		}
+	}
+	for op := range browseOps {
+		if len(op) > 15 {
+			t.Fatalf("browse op %q is too long", op)
+		}
 	}
 }

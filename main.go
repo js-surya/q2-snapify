@@ -283,7 +283,7 @@ func serve(ctx context.Context, path string) error {
 			}
 			return reply()
 		}
-		if op == "setup-phone-cancel" {
+		if op == "phone-cancel" {
 			phone.close()
 			return reply()
 		}
@@ -448,7 +448,7 @@ func serve(ctx context.Context, path string) error {
 		case "menu":
 			setupRows := []q2spot.Row{action("setup-phone", "Set up from your phone", "")}
 			if phone.active() {
-				setupRows = []q2spot.Row{{Kind: "remote", Title: "Scan to configure Encore"}, action("setup-phone-cancel", "Cancel phone setup", "")}
+				setupRows = []q2spot.Row{{Kind: "remote", Title: "Scan to configure Encore"}, action("phone-cancel", "Cancel phone setup", "")}
 			}
 			if s.EncoreURL != "" {
 				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: append(setupRows, []q2spot.Row{

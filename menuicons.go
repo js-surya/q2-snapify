@@ -18,10 +18,7 @@ var menuIcons embed.FS
 // placeMenuIcons leaves each menu row's icon in dir under the row's cover key, unless it is there.
 func placeMenuIcons(dir string, rows []q2spot.Row) {
 	for _, row := range rows {
-		name := row.URI // the firmware ignores a nowplaying or search row's uri: Now Playing's names its icon
-		if row.Kind == "search" {
-			name = "search"
-		}
+		name := row.URI // the firmware ignores a nowplaying or search row's uri: theirs name their icons
 		b, err := menuIcons.ReadFile("menuicons/" + name + ".jpg")
 		if err != nil {
 			continue

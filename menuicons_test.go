@@ -30,6 +30,10 @@ func TestMenuIconsCoverEveryMenuRow(t *testing.T) {
 			t.Fatalf("%q's icon isn't a JPEG", row.Title)
 		}
 	}
+	// Another page's rows without a uri (info rows) must find no icon under their key.
+	if _, err := os.Stat(filepath.Join(dir, nativeCoverKey(q2spot.Row{Kind: "info"})+".jpg")); err == nil {
+		t.Fatal("a row without a uri would show a menu icon")
+	}
 	// Placing them again leaves a file in place, and puts back one that was removed.
 	gone := filepath.Join(dir, nativeCoverKey(menu.Rows[len(menu.Rows)-1])+".jpg")
 	os.Remove(gone)

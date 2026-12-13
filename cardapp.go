@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"strings"
 
@@ -45,7 +48,7 @@ func cardBrowse(op string, raw []string, inner func(string, []string) q2spot.Rep
 	}
 	switch op {
 	case "menu":
-		rows := []q2spot.Row{cardItem("search", "", "", "Search", ""), cardItem("nowplaying", "nowplaying", "", "Now Playing", "")}
+		rows := []q2spot.Row{cardItem("search", "search", "", "Search", ""), cardItem("nowplaying", "nowplaying", "", "Now Playing", "")}
 		for _, m := range cardMenu {
 			rows = append(rows, cardItem("list", m[0], "", m[1], ""))
 		}
@@ -146,7 +149,7 @@ var browseOps = map[string]bool{
 // Settings (Setup's own levels, whose first is its menu) through setup. spotify is whether the
 // Spotify card app's librespot is on the card to browse with.
 func routeCard(op string, args []string, setup, browse func(string, []string) q2spot.Reply, nowPlaying, spotify bool) q2spot.Reply {
-	settings := cardItem("list", "snapify-settings", "", "Settings", "Encore, Snapcast and playback")
+	settings := cardItem("list", "app-settings", "", "Settings", "Encore, Snapcast and playback")
 	switch {
 	case op == "menu" && !spotify:
 		return cardPage(info("Install Spotify from the App Store", "Open it once and sign in, then Snapify browses with it"), settings)
@@ -154,7 +157,7 @@ func routeCard(op string, args []string, setup, browse func(string, []string) q2
 		r := cardBrowse(op, args, browse, nowPlaying)
 		r.Rows = append(r.Rows, settings)
 		return r
-	case op == "snapify-settings":
+	case op == "app-settings":
 		return setup("menu", nil)
 	case browseOps[op]:
 		return cardBrowse(op, args, browse, nowPlaying)
@@ -162,11 +165,22 @@ func routeCard(op string, args []string, setup, browse func(string, []string) q2
 	return setup(op, args)
 }
 
+// settingsFailure is the page for a Settings request that failed: "starting" while its socket
+// can't be reached, else Settings' own answer.
+func settingsFailure(err error) q2spot.Reply {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return failure("Snapify Settings are starting; try again shortly")
+	}
+	return failure(err.Error())
+}
+
 func cardRoute(ctx context.Context, op string, args []string) q2spot.Reply {
 	setup := func(op string, args []string) q2spot.Reply {
 		r, err := appRequest(ctx, op, args...)
 		if err != nil {
-			return failure("Snapify Settings are starting; try again shortly")
+			fmt.Fprintf(os.Stderr, "Snapify Settings: %q: %v\n", op, err) // the op alone: arguments may be secrets
+			return settingsFailure(err)
 		}
 		return r
 	}
