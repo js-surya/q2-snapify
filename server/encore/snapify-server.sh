@@ -79,7 +79,7 @@ const P="/config/config.yaml",d=Y.parseDocument(fs.readFileSync(P,"utf8"));const
 
 # --- Find Encore ----------------------------------------------------------------
 
-DIR= SERVICE= CFGDIR= DATAVOL= IMAGE= BASEFILES= ALLFILES= PORT=
+DIR= SERVICE= CFGDIR= DATAVOL= IMAGE= BASEFILES= ALLFILES= PORT= LOCAL_ONLY=0
 find_encore() {
 	local id
 	# A running Encore first; then a stopped one, which is started below.
@@ -148,6 +148,9 @@ encore_port() {
 	env=$("${DOCKER[@]}" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(running_id)" | sed -n 's/^ENCORE_PORT=//p')
 	listen=$(encnode "$JS_HEAD"'process.stdout.write(String(g("proxy.listen")||"0.0.0.0:80"))')
 	PORT=${env:-${listen##*:}}
+	# Encore bound to this machine alone sits behind a proxy (Tailscale Serve, a web
+	# server): the Q2 reaches it at the proxy's address, not this machine's.
+	case ${listen%:*} in 127.* | localhost | "[::1]") [ -n "$env" ] || LOCAL_ONLY=1 ;; esac
 }
 running_id() { "${DOCKER[@]}" ps -q --filter label=com.docker.compose.service="$SERVICE" --filter label=com.docker.compose.project.working_dir="$DIR" | head -1; }
 encore_up() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$PORT/")" != 000 ]; }
@@ -235,6 +238,8 @@ lan_ip() { ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/
 link_q2() {
 	local q2 pin addr suggest
 	suggest="ws://$(lan_ip)$([ "$PORT" = 80 ] || echo ":$PORT")"
+	# Behind a proxy there's nothing to suggest: only its address works.
+	[ "$LOCAL_ONLY" = 0 ] || suggest=
 	say "On the Q2: Snapify → Settings → Set up from your phone."
 	say "It shows an address and a PIN."
 	ask q2 "Q2 address shown (like 192.168.1.50:8888)"
@@ -242,7 +247,10 @@ link_q2() {
 	pin=${pin// /}
 	say "The address the Q2 uses to reach this server. Press Enter for this home network,"
 	say "or type your own, such as a wss:// Tailscale or HTTPS address."
-	ask addr "Encore address for the Q2" "$suggest"
+	[ "$LOCAL_ONLY" = 0 ] || say "Encore listens on this machine only, so type your proxy's address (such as wss://encore.your-tailnet.ts.net)."
+	addr=
+	while [ -z "$addr" ]; do ask addr "Encore address for the Q2" "$suggest"; done
+	[[ $addr =~ ^wss?://[^[:space:]/]+(:[0-9]+)?/?$ ]] || die "Use the form ws://host:port or wss://host."
 	[[ $q2 =~ ^[0-9.]+(:[0-9]+)?$ ]] || die "That doesn't look like the Q2's address."
 	[[ $pin =~ ^[0-9]{6}$ ]] || die "The PIN is six digits."
 	[[ $q2 == *:* ]] || q2=$q2:8888

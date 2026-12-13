@@ -41,4 +41,14 @@ NAME="undo with no recorded files runs plain up -d"; t grep -qx 'up -d' "$work/c
 uname() { echo Darwin; }
 NAME="refuses non-Linux"; t bash -c '! ( source "$0"; uname() { echo Darwin; }; find_docker ) >/dev/null 2>&1' "$here/server/encore/snapify-server.sh"
 
+# Encore bound to 127.0.0.1 is behind a proxy: no LAN address is suggested.
+encnode() { printf '127.0.0.1:8687'; }
+running_id() { echo id; }
+DOCKER=(true)
+LOCAL_ONLY=0; encore_port
+NAME="127.0.0.1 listen is local-only, port read"; t bash -c "[ $LOCAL_ONLY = 1 ] && [ $PORT = 8687 ]"
+encnode() { printf '0.0.0.0:80'; }
+LOCAL_ONLY=0; encore_port
+NAME="0.0.0.0 listen suggests the LAN"; t bash -c "[ $LOCAL_ONLY = 0 ] && [ $PORT = 80 ]"
+
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
