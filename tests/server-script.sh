@@ -57,4 +57,9 @@ t bash -c 'out=$(bash <(cat "$0") --bogus 2>&1); [[ $out == *"bash <(curl -fsSL 
 NAME="messages name the file when run as one"
 t bash -c 'out=$(bash "$0" --bogus 2>&1); [[ $out == *"bash $0 [--link | --undo]"* ]]' "$here/server/encore/snapify-server.sh"
 
+NAME="device names: Snapify, a Pi's name, spaces and apostrophes are fine"
+t bash -c 'source "$1"; valid_name Snapify && valid_name "Kitchen Pi" && valid_name "Sam'"'"'s Q2 (den)" && valid_name raspberrypi' _ "$here/server/encore/snapify-server.sh"
+NAME="device names: empty, too long, a leading space or shell characters are refused"
+t bash -c 'source "$1"; ! valid_name "" && ! valid_name "$(printf %041d 0)" && ! valid_name " x" && ! valid_name "a;b" && ! valid_name "a\$b" && ! valid_name "a\"b"' _ "$here/server/encore/snapify-server.sh"
+
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

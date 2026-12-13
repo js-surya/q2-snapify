@@ -97,9 +97,9 @@ The script shows `Step N of 6` as it goes. Most steps need nothing from you.
 | Step | What the script does | What you do |
 |---|---|---|
 | **1 · Encore** | Finds your Encore, or offers to install it in `~/encore` as in Encore's guide | Press Enter if it offers to install Encore |
-| **2 · Console login and Soloist key** | On a new install, creates Encore's console login. Stores your Soloist key if Encore has none | Choose a username and password. Paste the key. Neither is shown as you type |
+| **2 · Console login and Soloist key** | On a new install, creates Encore's console login. Stores your Soloist key if Encore has none, and the name Spotify shows for the server | Choose a username and password. Paste the key; neither is shown as you type. Name the server, or press Enter for **Snapify** |
 | **3 · Settings for unaltered audio** | Lists what it changes, backs up, restarts Encore with the new settings | Nothing |
-| **4 · Pair with Spotify** | Waits until Spotify has used the server once, then turns off loudness normalization | On a phone on the same Wi-Fi: Spotify → devices icon → pick the server's name → play anything |
+| **4 · Pair with Spotify** | Waits until Spotify has used the server once, then turns off loudness normalization | On a phone on the same Wi-Fi: Spotify → devices icon → pick **Snapify**, or the name you chose → play anything |
 | **5 · Checks** | Tests each setting on the running server and shows ✓ or ✗ | Nothing. On a ✗, see [Troubleshooting](#troubleshooting) |
 | **6 · Link your Q2** | Sends the Encore address and control token to the Q2 | See below |
 

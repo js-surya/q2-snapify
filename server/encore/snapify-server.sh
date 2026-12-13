@@ -218,7 +218,7 @@ EOF
 # Edit config.yaml with Encore stopped, through Encore's own YAML library.
 JS_CONFIG='const e=process.env;
 if(e.SOLOIST_KEY)d.setIn(["soloist","api_key"],e.SOLOIST_KEY);
-if(!g("soloist.device_name"))d.setIn(["soloist","device_name"],e.DEVICE_NAME||"Encore");
+if(!g("soloist.device_name"))d.setIn(["soloist","device_name"],e.DEVICE_NAME||"Snapify");
 d.setIn(["snapcast","listener"],true);
 const name=g("snapcast.stream_name")||"Spotify";
 let t=String(g("snapcast.server_config")||"[stream]\n{{stream}}\n\n[http]\nenabled = {{snapweb}}\nbind_to_address = {{bind}}\nport = 1780\ndoc_root = /usr/share/snapserver/snapweb\n");
@@ -334,6 +334,9 @@ undo() {
 	ok "Encore is back to how it was. On the Q2, Snapify → Settings can clear the Encore address."
 }
 
+# A Spotify device name: printable, short, nothing a shell or YAML could misread.
+valid_name() { [[ ${#1} -ge 1 && ${#1} -le 40 && $1 =~ ^[[:alnum:]][[:alnum:]\ ._\'()-]*$ ]]; }
+
 # --- Main -----------------------------------------------------------------------
 
 main() {
@@ -375,6 +378,20 @@ main() {
 	else
 		ok "Soloist API key already set"
 	fi
+	DEVICE_NAME=
+	local current
+	current=$(encnode "$JS_HEAD"'process.stdout.write(String(g("soloist.device_name")||""))')
+	if [ -z "$current" ]; then
+		say "The name your phone shows for this server in Spotify's device list."
+		while :; do
+			ask DEVICE_NAME "Name in Spotify" "Snapify"
+			valid_name "$DEVICE_NAME" && break
+			bad "Use 1 to 40 letters, digits, spaces or - _ . ' ( )."
+		done
+		ok "Spotify will show it as $DEVICE_NAME"
+	else
+		ok "Spotify shows it as $current"
+	fi
 
 	step "Settings for unaltered audio"
 	say "Snapify sets:"
@@ -401,7 +418,7 @@ main() {
 		fi
 		printf '%s\n' "$first" >"$DIR/.snapify/config.before"
 	fi
-	SOLOIST_KEY=$SOLOIST_KEY DEVICE_NAME=$(hostname) encnode "$JS_HEAD$JS_CONFIG" -e SOLOIST_KEY -e DEVICE_NAME || {
+	SOLOIST_KEY=$SOLOIST_KEY DEVICE_NAME=$DEVICE_NAME encnode "$JS_HEAD$JS_CONFIG" -e SOLOIST_KEY -e DEVICE_NAME || {
 		trap - ERR INT TERM
 		compose up -d >/dev/null 2>&1
 		exit 1

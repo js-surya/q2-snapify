@@ -70,9 +70,9 @@ The script works in six steps and shows each one:
 | Step | What you do |
 |---|---|
 | 1 · Encore | Nothing, or press Enter to let it install Encore |
-| 2 · Console login and Soloist key | Choose a login for Encore's console, paste your Soloist key |
+| 2 · Console login and Soloist key | Choose a login for Encore's console, paste your Soloist key, and name the server in Spotify (Enter for **Snapify**) |
 | 3 · Settings for unaltered audio | Nothing |
-| 4 · Pair with Spotify | On your phone: Spotify → devices icon → pick the server → play anything |
+| 4 · Pair with Spotify | On your phone: Spotify → devices icon → pick **Snapify** → play anything |
 | 5 · Checks | Nothing: each check shows ✓ |
 | 6 · Link your Q2 | On the Q2: **Snapify → Settings → Set up from your phone**. Type its address and PIN into the script |
 
