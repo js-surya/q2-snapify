@@ -54,5 +54,5 @@ chmod 755 "$app/run" "$app/q2-snapify" "$root/.spotify/run.next"
 mv "$root/.spotify/run.next" "$root/.spotify/run"
 : > "$root/.spotify/snapify-adapter"
 printf '%s\n' 'Installed Snapify. Original Spotify files are backed up in .snapify/spotify-backup.' \
-    'Safely eject the card. Open Library > Apps > Snapify Setup to configure Encore.' \
+    'Safely eject the card. Open Streaming > Snapify Setup to configure Encore.' \
     'Open Spotify once after installation. Later backend changes apply inside the adapter.'

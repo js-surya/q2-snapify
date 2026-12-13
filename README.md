@@ -28,7 +28,7 @@ server setup ZIP from [Releases](https://github.com/js-surya/q2-snapify/releases
 1. [Install the card app and preserve the original Spotify backend](docs/installation.md).
 2. [Configure Encore, Snapcast and the 44.1 kHz/24-bit server profile](docs/lossless-audio.md).
 3. Enter your own Encore address, control token and Snapcast address in
-   **Library → Apps → Snapify Setup**. Select **Encore / Soloist**, then open
+   **Streaming → Snapify Setup**. Select **Encore / Soloist**, then open
    **Streaming → Spotify**. The q2-v0.1 release requires restarting Streaming
    Services after a backend change; this development branch switches in place.
 

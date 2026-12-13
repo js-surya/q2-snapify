@@ -39,7 +39,7 @@ func nativeAPI(ctx context.Context, c *spotifyClient, s settings, op string, arg
 		return reply()
 	}
 	if !c.signedIn(s.SpotifyID) {
-		return failure("Sign in through Library → Apps → Snapify Setup")
+		return failure("Sign in through Streaming → Snapify Setup")
 	}
 	if op == "account" {
 		return reply(q2spot.Row{Kind: "account", Title: "Snapify", Subtitle: "Soloist / Encore"})

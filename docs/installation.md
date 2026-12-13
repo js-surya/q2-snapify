@@ -99,7 +99,7 @@ token**. Use the full control token (`proxy.token`), not the read-only listener
 token. This is separate from the Soloist API key and your Encore web password.
 See [Encore's control authentication](https://github.com/applied-chaos/encore/blob/main/site/advanced/websocket.md).
 
-On the Q2, open **Library → Apps → Snapify Setup**:
+On the Q2, open **Streaming → Snapify Setup**:
 
 1. Set **Encore WebSocket**, for example `ws://encore.local/` on a trusted LAN,
    or your own reachable `wss://` endpoint. Use the port where Encore's web

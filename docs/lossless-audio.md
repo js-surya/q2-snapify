@@ -115,7 +115,7 @@ after deliberately changing its Encore base image.
 
 ## Q2 connection
 
-In **Library → Apps → Snapify Setup**, enter your Encore control WebSocket
+In **Streaming → Snapify Setup**, enter your Encore control WebSocket
 address, your own control token and the Snapcast audio address. The token is
 stored through Vault. Select **Encore / Soloist** as the playback backend.
 On q2-v0.1, stop Streaming Services and reopen Spotify after changing backends.
