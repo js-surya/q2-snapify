@@ -82,14 +82,13 @@ func relayFLAC(w http.ResponseWriter, r *http.Request, source client) error {
 	var started bool
 	controller := http.NewResponseController(w)
 	output := relayOutput{w, controller}
-	err := source.stream(ctx, false, func(string) {}, func(_ format, header []byte) (io.WriteCloser, error) {
+	err := source.stream(ctx, false, func(string) {}, func(f format, header []byte) (io.WriteCloser, error) {
 		if started {
 			return nil, errors.New("Snapcast stream restarted")
 		}
-		w.Header().Set("Content-Type", "audio/flac")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Connection", "close")
-		w.Header().Set("Transfer-Encoding", "identity")
+		if err := relayStart(w, f); err != nil {
+			return nil, err
+		}
 		started = true
 		startup.Stop()
 		_, err := output.Write(header)
@@ -99,6 +98,19 @@ func relayFLAC(w http.ResponseWriter, r *http.Request, source client) error {
 		http.Error(w, "Snapcast is unavailable", http.StatusBadGateway)
 	}
 	return err
+}
+
+// relayStart sends the response headers for the firmware's URL player, which
+// plays FLAC. Raw PCM streams need the Spotify adapter's own decoder instead.
+func relayStart(w http.ResponseWriter, f format) error {
+	if f.raw {
+		return errors.New("PCM Snapcast streams need the Spotify adapter")
+	}
+	w.Header().Set("Content-Type", "audio/flac")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "close")
+	w.Header().Set("Transfer-Encoding", "identity")
+	return nil
 }
 
 type relayOutput struct {

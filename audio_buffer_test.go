@@ -29,7 +29,7 @@ func (s *bufferTestSink) Close() error { s.once.Do(func() { close(s.closed) }); 
 
 func TestJitterBufferOwnsChunksAndDelaysInitialPlayback(t *testing.T) {
 	sink := &bufferTestSink{writes: make(chan []byte, 4), closed: make(chan struct{})}
-	q := newQueuedOutput(context.Background(), sink, format{44100, 24, 2}, streamOptions{BufferMS: 150})
+	q := newQueuedOutput(context.Background(), sink, format{44100, 24, 2, false}, streamOptions{BufferMS: 150})
 	defer q.Close()
 	started := time.Now()
 	chunk := []byte{1, 2, 3}
@@ -57,7 +57,7 @@ func TestJitterBufferOwnsChunksAndDelaysInitialPlayback(t *testing.T) {
 
 func TestTimestampResetRequiresLiveReconnect(t *testing.T) {
 	sink := &bufferTestSink{writes: make(chan []byte, 4), closed: make(chan struct{})}
-	q := newQueuedOutput(context.Background(), sink, format{44100, 16, 2}, streamOptions{BufferMS: 150})
+	q := newQueuedOutput(context.Background(), sink, format{44100, 16, 2, false}, streamOptions{BufferMS: 150})
 	defer q.Close()
 	q.WriteAt(int64(2*time.Second), []byte{1})
 	if _, err := q.WriteAt(int64(time.Second), []byte{2}); err == nil {
@@ -67,7 +67,7 @@ func TestTimestampResetRequiresLiveReconnect(t *testing.T) {
 
 func TestBufferCancellationReleasesBlockedOutput(t *testing.T) {
 	sink := &bufferTestSink{closed: make(chan struct{}), block: true}
-	q := newQueuedOutput(context.Background(), sink, format{44100, 16, 2}, streamOptions{BufferMS: 1})
+	q := newQueuedOutput(context.Background(), sink, format{44100, 16, 2, false}, streamOptions{BufferMS: 1})
 	q.WriteAt(int64(time.Second), []byte{1})
 	time.Sleep(10 * time.Millisecond)
 	done := make(chan error, 1)

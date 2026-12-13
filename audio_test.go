@@ -67,7 +67,7 @@ func TestOutputChangesKeepVolumeUpdatesInTheRunningSink(t *testing.T) {
 
 func TestBluetoothSinkGetsItsRequiredPCMFormat(t *testing.T) {
 	route, _ := parseAudioRoute([]byte("plug:bluealsa 30"))
-	decoder, player := audioCommands(context.Background(), route, format{96000, 24, 2})
+	decoder, player := audioCommands(context.Background(), route, format{96000, 24, 2, false})
 	if !reflect.DeepEqual(player.Args, []string{"/usr/bin/q2video", "-s", "plug:bluealsa", "30"}) {
 		t.Fatal("Bluetooth should use the firmware sink and its volume", player.Args)
 	}
@@ -107,7 +107,7 @@ func TestAudioDecoderPreservesWired24BitAndConvertsBluetooth(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			route, _ := parseAudioRoute([]byte(test.route))
-			decoder, _ := audioCommands(context.Background(), route, format{44100, 24, 2})
+			decoder, _ := audioCommands(context.Background(), route, format{44100, 24, 2, false})
 			decoder.Path, decoder.Args[0] = ffmpeg, ffmpeg
 			decoder.Stdin = bytes.NewReader(flac)
 			got, err := decoder.Output()

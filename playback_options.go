@@ -30,10 +30,15 @@ func (p playbackOptions) normalized() playbackOptions {
 
 func pcmFormat(route audioRoute, source format) format {
 	if route.firmwareSink {
-		return format{44100, 16, 2}
+		return format{44100, 16, 2, false}
 	}
 	if route.options.OutputBits == 16 {
 		source.bits = 16
 	}
+	if source.bits == 32 {
+		// Q2's DAC takes 24 bits; 24-bit music arrives with an empty low byte.
+		source.bits = 24
+	}
+	source.raw = false
 	return source
 }

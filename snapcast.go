@@ -25,10 +25,17 @@ var wire = binary.LittleEndian
 
 type format struct {
 	rate, bits, channels int
+	// raw is Snapcast's codec=pcm: interleaved little-endian integer samples
+	// after a WAV header, instead of FLAC frames.
+	raw bool
 }
 
 func (f format) String() string {
-	return fmt.Sprintf("FLAC  %d Hz  %d bit", f.rate, f.bits)
+	codec := "FLAC"
+	if f.raw {
+		codec = "PCM"
+	}
+	return fmt.Sprintf("%s  %d Hz  %d bit", codec, f.rate, f.bits)
 }
 
 func sendPacket(w io.Writer, kind, id uint16, data []byte) error {
@@ -84,8 +91,11 @@ func streamFormat(b []byte) (format, []byte, error) {
 	if err != nil {
 		return format{}, nil, err
 	}
+	if string(codec) == "pcm" {
+		return pcmStreamFormat(rest)
+	}
 	if string(codec) != "flac" {
-		return format{}, nil, fmt.Errorf("configure Snapcast for FLAC (server sent %q)", codec)
+		return format{}, nil, fmt.Errorf("configure Snapcast for FLAC or PCM (server sent %q)", codec)
 	}
 	header, _, err := takeString(rest)
 	if err != nil || len(header) < 42 || string(header[:4]) != "fLaC" ||
@@ -93,8 +103,28 @@ func streamFormat(b []byte) (format, []byte, error) {
 		return format{}, nil, errors.New("invalid FLAC stream header")
 	}
 	packed := binary.BigEndian.Uint64(header[18:26])
-	f := format{int(packed >> 44), int(packed>>36&31) + 1, int(packed>>41&7) + 1}
+	f := format{int(packed >> 44), int(packed>>36&31) + 1, int(packed>>41&7) + 1, false}
 	if f.channels != 2 || (f.bits != 16 && f.bits != 24) || f.rate < 8000 || f.rate > 192000 {
+		return format{}, nil, fmt.Errorf("unsupported stream format: %d Hz, %d bit, %d channels", f.rate, f.bits, f.channels)
+	}
+	return f, header, nil
+}
+
+// pcmStreamFormat reads the WAV header Snapcast sends for codec=pcm. Only 16-bit
+// and 32-bit integer samples are accepted: Snapcast's 24-bit PCM uses four-byte
+// samples while its header says 24 bits, which a raw decoder would misread.
+func pcmStreamFormat(rest []byte) (format, []byte, error) {
+	header, _, err := takeString(rest)
+	if err != nil || len(header) < 44 || string(header[:4]) != "RIFF" || string(header[8:16]) != "WAVEfmt " ||
+		wire.Uint16(header[20:]) != 1 {
+		return format{}, nil, errors.New("invalid PCM stream header")
+	}
+	f := format{int(wire.Uint32(header[24:])), int(wire.Uint16(header[34:])), int(wire.Uint16(header[22:])), true}
+	if f.bits == 24 {
+		return format{}, nil, errors.New("24-bit Snapcast PCM is ambiguous: use sampleformat=44100:32:2")
+	}
+	if f.channels != 2 || (f.bits != 16 && f.bits != 32) || f.rate < 8000 || f.rate > 192000 ||
+		int(wire.Uint16(header[32:])) != f.channels*f.bits/8 {
 		return format{}, nil, fmt.Errorf("unsupported stream format: %d Hz, %d bit, %d channels", f.rate, f.bits, f.channels)
 	}
 	return f, header, nil

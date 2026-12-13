@@ -53,7 +53,7 @@ func TestStreamPreservesAudioChunks(t *testing.T) {
 	err = (client{listener.Addr().String(), "test"}).stream(ctx, false,
 		func(s string) { status = s }, func(got format, h []byte) (io.WriteCloser, error) {
 			starts++
-			if got != (format{44100, 24, 2}) || !bytes.Equal(header, h) {
+			if got != (format{44100, 24, 2, false}) || !bytes.Equal(header, h) {
 				t.Fatalf("wrong source format: %v", got)
 			}
 			return out, nil

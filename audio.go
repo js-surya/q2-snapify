@@ -59,8 +59,15 @@ func audioCommands(ctx context.Context, route audioRoute, f format) (*exec.Cmd, 
 	if route.options.BufferMS > 0 {
 		player.Args = append(player.Args, "--buffer-time", strconv.Itoa(route.options.BufferMS*1000))
 	}
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error",
-		"-f", "flac", "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:0", "-map", "0:a:0"}
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
+	if f.raw {
+		// Snapcast codec=pcm: the WAV header is not passed on, so name the layout.
+		args = append(args, "-f", fmt.Sprintf("s%dle", f.bits), "-ar", strconv.Itoa(f.rate), "-ac", strconv.Itoa(f.channels))
+	} else {
+		args = append(args, "-f", "flac")
+	}
+	// Live input: start output at once instead of buffering seconds for analysis.
+	args = append(args, "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:0", "-map", "0:a:0")
 	if route.firmwareSink {
 		// q2video -s reads 44.1 kHz S16 stereo, regardless of the FLAC format.
 		// It also follows firmware volume, Mono Audio and channel-swap controls.
@@ -128,9 +135,18 @@ func openAudio(parent context.Context, route audioRoute, f format, header []byte
 		close(done)
 	}()
 	o := &output{input: input, cancel: cancel, done: done, pcm: pcmRead, format: pcmFormat(route, f), route: route}
-	if _, err := o.Write(header); err != nil {
+	if _, err := o.Write(decoderPreamble(f, header)); err != nil {
 		o.Close()
 		return nil, err
 	}
 	return o, nil
+}
+
+// decoderPreamble is what the decoder reads before the first audio chunk:
+// FLAC needs its stream header; raw PCM is described by arguments instead.
+func decoderPreamble(f format, header []byte) []byte {
+	if f.raw {
+		return nil
+	}
+	return header
 }
