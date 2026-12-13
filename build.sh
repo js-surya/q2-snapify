@@ -2,9 +2,10 @@
 set -eu
 cd "$(dirname "$0")"
 stage=dist/.snapify
+version=${SNAPIFY_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
 rm -rf "$stage"
 mkdir -p "$stage"
-CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build -trimpath -ldflags="-s -w -buildid=" -o "$stage/q2-snapify" .
+CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build -trimpath -ldflags="-s -w -buildid= -X main.version=$version" -o "$stage/q2-snapify" .
 cp card/q2app card/run card/icon.png card/icon-40.png card/cacert.pem LICENSE NOTICE LICENSE.golang LICENSE.q2-subsonic LICENSE.qr-code-generator README.md "$stage/"
 mkdir -p "$stage/docs"
 cp docs/*.md "$stage/docs/"

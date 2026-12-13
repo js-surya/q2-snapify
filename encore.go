@@ -82,6 +82,8 @@ type encoreClient struct {
 	playing, ready, shuffle bool
 	repeat                  string
 	problem                 string
+	graceUntil              time.Time
+	logged                  string
 	queue                   []soloEntity
 	contextURI              string
 	active                  bool
@@ -142,17 +144,36 @@ func encoreToken() (string, error) {
 
 func saveEncoreToken(token string) error { return encoreTokens.save(token) }
 
+// encoreStartupGrace hides network problems just after start: at boot Wi-Fi and
+// Tailscale DNS come up after Snapify, and the first dials fail on their own.
+const encoreStartupGrace = 45 * time.Second
+
+const (
+	problemUnreachable = "Cannot reach Encore. Check Wi-Fi and Tailscale."
+	problemDNS         = "Cannot resolve the Encore host. Check its address and Tailscale DNS."
+)
+
+func networkProblem(problem string) bool {
+	return problem == problemUnreachable || problem == problemDNS
+}
+
 func (e *encoreClient) setConnectionProblem(problem string) {
 	e.mu.Lock()
-	changed := e.problem != problem
 	e.problem = problem
+	quiet := networkProblem(problem) && time.Now().Before(e.graceUntil)
+	show := problem != e.logged && !quiet
+	if show || problem == "" {
+		e.logged = problem
+	}
 	e.mu.Unlock()
-	if changed && problem != "" {
+	if show && problem != "" {
 		log.Print(problem)
 	}
 }
 
-func (e *encoreClient) status() string {
+func (e *encoreClient) status() string { return e.statusAt(time.Now()) }
+
+func (e *encoreClient) statusAt(now time.Time) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.conn != nil {
@@ -161,7 +182,7 @@ func (e *encoreClient) status() string {
 		}
 		return "Connected; waiting for Soloist"
 	}
-	if e.problem != "" {
+	if e.problem != "" && !(networkProblem(e.problem) && now.Before(e.graceUntil)) {
 		return e.problem
 	}
 	return "Connecting to Encore"
@@ -214,7 +235,7 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 			conn, response, err := websocket.Dial(dialCtx, s.EncoreURL, &websocket.DialOptions{HTTPClient: &streamHTTP, HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
 			cancel()
 			if err != nil {
-				problem := "Cannot reach Encore. Check Wi-Fi and Tailscale."
+				problem := problemUnreachable
 				if response != nil && (response.StatusCode == 401 || response.StatusCode == 403) {
 					problem = "Encore rejected the control token. Update it in Snapify → Settings."
 				} else {
@@ -222,7 +243,7 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 					var tlsErr *tls.CertificateVerificationError
 					var unknownCA x509.UnknownAuthorityError
 					if errors.As(err, &dns) {
-						problem = "Cannot resolve the Encore host. Check its address and Tailscale DNS."
+						problem = problemDNS
 					} else if errors.As(err, &tlsErr) || errors.As(err, &unknownCA) {
 						problem = "Encore HTTPS certificate verification failed. Check the Q2 clock and server certificate."
 					}

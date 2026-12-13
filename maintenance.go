@@ -12,6 +12,7 @@ import (
 
 type diagnosticReport struct {
 	Time       string        `json:"time"`
+	Version    string        `json:"version"`
 	Encore     string        `json:"encore"`
 	VaultToken bool          `json:"vault_token_available"`
 	SpotifyApp bool          `json:"spotify_app_signed_in"`
@@ -21,7 +22,7 @@ type diagnosticReport struct {
 }
 
 func diagnose(ctx context.Context, s settings, encore *encoreClient) q2spot.Reply {
-	d := diagnosticReport{Time: time.Now().UTC().Format(time.RFC3339), Encore: encore.status(), AudioProbe: "Not configured"}
+	d := diagnosticReport{Time: time.Now().UTC().Format(time.RFC3339), Version: version, Encore: encore.status(), AudioProbe: "Not configured"}
 	_, err := encoreToken()
 	d.VaultToken = err == nil
 	d.SpotifyApp = catalogInstalled()

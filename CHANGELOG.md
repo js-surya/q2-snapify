@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Settings shows the installed **Version**, and the diagnostics report
+  includes it.
+- For 45 seconds after start, Settings shows "Connecting to Encore" instead
+  of Wi-Fi or Tailscale DNS errors, which clear on their own at boot. Token
+  and address problems still show at once.
+
 ## q2-v0.2 — 2026-12-13
 
 For Q2 Pod 2.0.2 and later, where Spotify is a card app.

@@ -138,7 +138,7 @@ func serve(ctx context.Context, path string) error {
 	}
 	snapcastHTTP = &http.Client{Transport: httpClient.Transport}
 	nativeArt, _ := newArtwork(ctx, httpClient)
-	encore := new(encoreClient)
+	encore := &encoreClient{graceUntil: time.Now().Add(encoreStartupGrace)}
 	go encore.run(ctx, httpClient, path)
 	go encoreTokens.moveIntoVault(ctx, 30*time.Second)
 	phone := new(phoneSetup)
@@ -290,6 +290,7 @@ func serve(ctx context.Context, path string) error {
 					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
 					list("audio", "Snapcast connection", "", ""),
 					list("maintenance", "Maintenance", "", ""),
+					versionRow(),
 				}...)}
 			}
 			return reply(append(setupRows, []q2spot.Row{
@@ -298,6 +299,7 @@ func serve(ctx context.Context, path string) error {
 				q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
 				list("audio", "Snapcast connection", "", ""),
 				list("maintenance", "Maintenance", "", ""),
+				versionRow(),
 			}...)...)
 
 		case "audio":
