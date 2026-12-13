@@ -13,9 +13,12 @@ import (
 	"github.com/js-surya/q2-snapify/internal/q2spot"
 )
 
+var (
+	backendSelection  = "/mnt/mmc/.snapify/encore-enabled"
+	fallbackSelection = "/tmp/q2-snapify.fallback"
+)
+
 const (
-	backendSelection   = "/mnt/mmc/.snapify/encore-enabled"
-	fallbackSelection  = "/tmp/q2-snapify.fallback"
 	catalogModePath    = "/tmp/q2-catalog.mode"
 	catalogStatePath   = "/tmp/q2-catalog.state"
 	catalogControlPath = "/tmp/q2-catalog.control.sock"
@@ -150,7 +153,7 @@ func encoreBrowse(ctx context.Context, encore *encoreClient, s settings, op stri
 		_ = encore.control(ctx, "pause")
 		return localBrowse(ctx, op, args)
 	case "play":
-		if s.FallbackLocal {
+		if fallbackAllowed(s) {
 			uri := ""
 			if len(args) > 0 {
 				uri = args[0]

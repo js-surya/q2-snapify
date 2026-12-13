@@ -18,6 +18,7 @@ func runCatalog(ctx context.Context) {
 			return
 		}
 		childCtx, cancel := context.WithCancel(ctx)
+		refusals := newRefusalWatch("/tmp/q2-catalog.log")
 		args := []string{"--disable-discovery", "--name", "Q2-Catalog", "--cache", "/mnt/mmc/.spotify/cache",
 			"--browse-socket", catalogSocket, "--control-socket", catalogControlPath, "--status-file", catalogStatePath}
 		if mode == "local" {
@@ -58,6 +59,14 @@ func runCatalog(ctx context.Context) {
 						cancel()
 						<-exited
 						break child
+					}
+					if mode == "local" && refusals.seen() {
+						if switched, err := markRefused(); err == nil && switched {
+							changed = true
+							cancel()
+							<-exited
+							break child
+						}
 					}
 					if !ready {
 						if _, err := os.Stat(catalogSocket); err == nil {

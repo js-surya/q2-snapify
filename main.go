@@ -235,7 +235,7 @@ func serve(ctx context.Context, path string) error {
 		}
 		mu.Unlock()
 		if op == "native-fallback" {
-			if !s.FallbackLocal || len(args) != 2 || !spotifyURI(args[0]) || !digits(args[1]) {
+			if !fallbackAllowed(s) || len(args) != 2 || !spotifyURI(args[0]) || !digits(args[1]) {
 				return failure("Automatic local fallback is unavailable")
 			}
 			cached := downloadedTrack(ctx, args[0])
@@ -351,7 +351,7 @@ func serve(ctx context.Context, path string) error {
 				}
 				v := catalogView(raw, monotonicMS())
 				v.Audio = s.Audio.normalized()
-				v.AutoFallback = s.FallbackLocal
+				v.AutoFallback = fallbackAllowed(s)
 				b, _ := json.Marshal(v)
 				return reply(q2spot.Row{Kind: "info", Context: string(b)})
 			}
@@ -361,7 +361,7 @@ func serve(ctx context.Context, path string) error {
 					return fail(err)
 				}
 				v.Audio = s.Audio.normalized()
-				v.AutoFallback = s.FallbackLocal
+				v.AutoFallback = fallbackAllowed(s)
 				b, _ := json.Marshal(v)
 				return reply(q2spot.Row{Kind: "info", Context: string(b)})
 			}
@@ -426,8 +426,20 @@ func serve(ctx context.Context, path string) error {
 			if s.FallbackLocal {
 				fallback = "on"
 			}
+			if localRefused() {
+				return reply(info("Active backend", backendDisplayName()),
+					info("Spotify refused local playback", "This account plays through Encore only"),
+					action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"),
+					action("refusal-check", "Check Local Spotify again", ""))
+			}
 			return reply(info("Active backend", backendDisplayName()), action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"), action("fallback-toggle", "Auto local fallback: "+fallback, ""))
+		case "refusal-check":
+			clearRefused()
+			return q2spot.Reply{Status: "ok", Message: "Play a song with Local Spotify to check"}
 		case "fallback-toggle":
+			if localRefused() {
+				return failure("Spotify refused local playback for this account")
+			}
 			s.FallbackLocal = !s.FallbackLocal
 			if err := save(path, s); err != nil {
 				return fail(err)

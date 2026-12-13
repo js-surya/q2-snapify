@@ -175,6 +175,28 @@ its `.snapify` folder only after confirming the restoration, and remove its
 saved credential through Vault if you no longer need it. Removing the card
 folder alone does not delete the encrypted credential held by Vault.
 
+## If Spotify refuses your account
+
+Spotify refuses some accounts' audio to librespot, which the Q2's Spotify app
+plays with ("Spotify refused this account"). It's on Spotify's side; nothing on
+the Q2 can change it, and Snapify doesn't try to get around it.
+
+With Encore, such an account can still work, as Encore plays through Spotify's
+own client (Soloist) with its own sign-in. This hasn't been tested with a
+refused account yet.
+
+- **Should work:** browsing on the Q2 (Spotify refuses the audio, not your
+  library), and playback and controls through Encore.
+- **Won't work:** Local Spotify, its downloads, and the automatic local
+  fallback.
+- If browsing on the Q2 fails too, choose songs in Spotify on your phone and
+  play them to your Encore server: the Q2 still shows Now Playing and controls.
+
+When Local Spotify is refused, Snapify notices, turns the automatic fallback
+off and switches to Encore if it's set up. **Snapify Setup → Playback backend**
+then says so, with **Check Local Spotify again** for when your account or
+Spotify changes.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -188,6 +210,7 @@ folder alone does not delete the encrypted credential held by Vault.
 | Old backend still runs | On q2-v0.1, stop Streaming Services and reopen Spotify after changing modes. |
 | Retry immediately after opening Spotify | Development builds wait for the catalog helper and guard duplicate launches. Retry once after installing an update; do not start the adapter manually as root. |
 | Loud distorted sound | Stop playback. The Snapcast template must use `sampleformat=44100:32:2&codec=pcm`, not a 24-bit format: Snapcast 0.35 corrupts 24-bit PipeWire capture. |
+| "Spotify refused local playback" | See [If Spotify refuses your account](#if-spotify-refuses-your-account). |
 | Receiving says "Altered" | Spotify's volume or normalization was changed, or the track has no lossless version. See [what "unaltered" means](server-setup.md#what-unaltered-means). |
 | Sound from both Q2 and computer | Close the computer's browser audio player; it is a second Snapcast client. |
 
