@@ -245,11 +245,15 @@ link_q2() {
 	ask q2 "Q2 address shown (like 192.168.1.50:8888)"
 	ask pin "PIN"
 	pin=${pin// /}
-	say "The address the Q2 uses to reach this server. Press Enter for this home network,"
-	say "or type your own, such as a wss:// Tailscale or HTTPS address."
-	[ "$LOCAL_ONLY" = 0 ] || say "Encore listens on this machine only, so type your proxy's address (such as wss://encore.your-tailnet.ts.net)."
-	addr=
-	while [ -z "$addr" ]; do ask addr "Encore address for the Q2" "$suggest"; done
+	if [ "$LOCAL_ONLY" = 0 ]; then
+		say "The address the Q2 uses to reach this server. Press Enter for this home network,"
+		say "or type your own, such as a wss:// Tailscale or HTTPS address."
+	else
+		say "Encore listens on this machine only, behind a proxy: type the proxy's address"
+		say "the Q2 uses, such as wss://encore.your-tailnet.ts.net."
+	fi
+	ask addr "Encore address for the Q2" "$suggest"
+	[ -n "$addr" ] || die "The Q2 needs Encore's address."
 	[[ $addr =~ ^wss?://[^[:space:]/]+(:[0-9]+)?/?$ ]] || die "Use the form ws://host:port or wss://host."
 	[[ $q2 =~ ^[0-9.]+(:[0-9]+)?$ ]] || die "That doesn't look like the Q2's address."
 	[[ $pin =~ ^[0-9]{6}$ ]] || die "The PIN is six digits."
@@ -294,7 +298,8 @@ undo() {
 	# Set up by an earlier version, which kept no record: its first backup is from before Snapify.
 	[ -n "$b" ] || b=$(encnode 'const fs=require("fs");process.stdout.write(fs.readdirSync("/config").filter(f=>f.startsWith("config.yaml.snapify-")).sort()[0]||"")')
 	[[ -z $b || $b =~ ^config\.yaml\.snapify-[0-9-]+$ ]] || die "Snapify's backup record is damaged: $DIR/.snapify/config.before"
-	compose stop
+	say "Stopping Encore…"
+	compose stop >/dev/null 2>&1
 	if [ -n "$b" ]; then
 		encnode 'require("fs").copyFileSync("/config/'"$b"'","/config/config.yaml")'
 		say "Restored config.yaml from before Snapify's setup"
@@ -318,7 +323,7 @@ undo() {
 	local args=() f
 	IFS=: read -ra list <<<"$files"
 	for f in "${list[@]}"; do args+=(-f "$f"); done
-	compose ${args[@]+"${args[@]}"} up -d
+	compose ${args[@]+"${args[@]}"} up -d >/dev/null 2>&1 || die "Encore didn't start. See: cd $DIR && docker compose logs"
 	ok "Encore is back to how it was. On the Q2, Snapify → Settings can clear the Encore address."
 }
 
