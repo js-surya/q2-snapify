@@ -2,27 +2,52 @@
 
 Snapify plays Spotify through your own [Encore](https://github.com/applied-chaos/encore)
 server. One script sets that server up for unaltered audio and links your Q2.
-It works on a new or an existing Encore install, uses Encore's stock image, and
-can be undone.
 
-Prefer to make the changes yourself, or publish Encore through a reverse proxy
-or Tailscale? See [manual setup](server-manual.md).
+- Works on a new or an existing Encore install.
+- Uses Encore's stock image: nothing to build.
+- Backs up what it changes, and `--undo` puts it all back.
 
-## What you need
+Prefer to make the changes yourself, or run Encore behind your own reverse
+proxy? See [manual setup](server-manual.md).
 
-- A 64-bit Linux machine (arm64 or amd64), such as a Raspberry Pi 4 or 5, with
-  Docker and Docker Compose v2. The script tells you how to install Docker if
-  it's missing.
-- Spotify Premium and a Soloist API key: see
-  [how to get one](../README.md#get-a-soloist-api-key).
-- The Q2 with Snapify installed ([installation](installation.md)), on the same
-  Wi-Fi as the server for the linking step. See
-  [linking from another network](#link-from-another-network) if it isn't.
+## Before you start
+
+You need:
+
+- **A 64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5
+  (arm64 or amd64). macOS and Windows can't run Encore.
+- **Docker**, with Docker Compose v2. See [Install Docker](#install-docker).
+- **Spotify Premium** and your own **Soloist API key**
+  ([how to get one](../README.md#get-a-soloist-api-key)).
+- **Snapify on the Q2** ([installation](installation.md)), and the Q2 on the
+  same Wi-Fi as the server for the last step. Not possible? See
+  [link from another network](#link-from-another-network).
+
+### Install Docker
+
+Skip this if `docker compose version` already works on the server.
+
+```sh
+curl -fsSL https://get.docker.com | sh
+```
+
+This is Docker's own install script. It installs Docker and Docker Compose v2
+and starts Docker. To use Docker without `sudo`, also run this, then log out
+and back in:
+
+```sh
+sudo usermod -aG docker $USER
+```
+
+Without it the setup script still works: it uses `sudo` for its Docker
+commands and may ask your password once.
+
+If Docker is missing, the setup script shows the install command and stops
+without changing anything.
 
 ## Run the script
 
-The script is a release asset. Download it from the latest release with its
-checksum, check it, then run it:
+On the server, as your normal user (not root):
 
 ```sh
 base=https://github.com/js-surya/q2-snapify/releases/latest/download
@@ -31,89 +56,108 @@ sha256sum -c snapify-server.sh.sha256
 bash snapify-server.sh
 ```
 
+The third line checks the download: it must say `snapify-server.sh: OK`.
+
 Running a script on your server is your decision: read it first if you can.
-It backs up what it changes and `--undo` puts it back, but you are responsible
-for your server.
 
-Run it as your normal user. If Docker needs `sudo`, the script uses it for its
-Docker commands only.
+## The six steps
 
-The script works in six steps and says what it's doing at each:
+The script shows `Step N of 6` as it goes. Most steps need nothing from you.
 
-1. **Encore.** It finds your Encore install, or installs Encore in `~/encore`
-   with the Compose file from Encore's guide.
-2. **Console login and Soloist key.** On a new install it asks for a login for
-   Encore's web console. It asks for the Soloist API key if none is set. Neither
-   is shown as you type.
-3. **Settings for unaltered audio.** It lists what it sets, then applies it.
-4. **Pair with Spotify.** On a phone or computer on the same Wi-Fi, open
-   Spotify, tap the devices icon and choose your server's name. The script
-   waits for the pairing, then turns off loudness normalization.
-5. **Checks.** It confirms each setting on the running server.
-6. **Link your Q2.** On the Q2, open **Snapify → Settings → Set up from your
-   phone**. It shows an address and a six-digit PIN. Type both into the
-   script, and the address the Q2 should use for this server. The script sends
-   the Encore address and control token straight to the Q2, which seals the
-   token in Vault if it's installed.
+| Step | What the script does | What you do |
+|---|---|---|
+| **1 · Encore** | Finds your Encore, or offers to install it in `~/encore` as in Encore's guide | Press Enter if it offers to install Encore |
+| **2 · Console login and Soloist key** | On a new install, creates Encore's console login. Stores your Soloist key if Encore has none | Choose a username and password. Paste the key. Neither is shown as you type |
+| **3 · Settings for unaltered audio** | Lists what it changes, backs up, restarts Encore with the new settings | Nothing |
+| **4 · Pair with Spotify** | Waits until Spotify has used the server once, then turns off loudness normalization | On a phone on the same Wi-Fi: Spotify → devices icon → pick the server's name → play anything |
+| **5 · Checks** | Tests each setting on the running server and shows ✓ or ✗ | Nothing. On a ✗, see [Troubleshooting](#troubleshooting) |
+| **6 · Link your Q2** | Sends the Encore address and control token to the Q2 | See below |
 
-Then play a song on the Q2. **Snapify → Settings → Snapcast connection → Playback
-preferences → Receiving** shows what reached the Q2 for the current track.
+Steps that are already done, such as a login or pairing from an earlier run,
+are skipped with a ✓.
+
+### Step 6: link your Q2
+
+1. On the Q2, open **Snapify → Settings → Set up from your phone**. It shows an
+   address (like `192.168.1.50:8888`) and a six-digit PIN.
+2. Type the address and the PIN into the script.
+3. The script asks for the address the Q2 should use to reach Encore:
+   - **At home:** press Enter to accept the suggestion.
+   - **Through Tailscale or your own proxy:** type its address, such as
+     `wss://encore.your-tailnet.ts.net`. If Encore listens on the server only,
+     behind a proxy, the script says so and asks for that address.
+
+The script says **Q2 linked**. The Q2 keeps the token in Q2 Vault if it's
+installed, or on the card until you install Vault.
+
+### Done
+
+Play a song from **Snapify** on the Q2. Then open **Snapify → Settings →
+Snapcast connection → Playback preferences**: **Receiving** shows
+`16-bit · unaltered` or `24-bit · unaltered` for the playing track.
+
+## Later: run again, link, undo
+
+```sh
+bash snapify-server.sh           # run again: safe, it skips what's done
+bash snapify-server.sh --link    # link the Q2 again, or another Q2
+bash snapify-server.sh --undo    # put back everything the script changed
+```
+
+Run it again after an Encore update if the Q2 goes silent.
+
+`--undo` restores your `config.yaml`, Spotify's preferences, your Compose files
+and `.env`, starts Encore as it was, and deletes the script's backups (they
+hold your Soloist key and control token). To stop the Q2 using this server,
+clear the Encore address in **Snapify → Settings**, or use the Spotify app.
+
+## Link from another network
+
+The Q2's setup page answers on its own Wi-Fi address only, so step 6 needs the
+server and the Q2 on the same network. If they aren't, steps 1 to 5 are still
+done: give the Q2 the values yourself.
+
+- **With a phone on the Q2's Wi-Fi:** open **Snapify → Settings → Set up from
+  your phone** on the Q2, scan the code, and type the address and token into
+  the form.
+- **On the Q2:** in **Snapify → Settings**, set **Encore WebSocket**, then
+  **Encore control token**.
+
+The control token is `proxy.token` in Encore's `config.yaml`, also shown under
+**Settings → Soloist** in Encore's console. It's not the console password or
+the Soloist API key.
+
+`--link` runs on the Encore server only, since it reads the token there.
 
 ## What it changes
 
-All in your Encore folder, with your own Compose file left as it is:
+Everything is in your Encore folder; your own Compose file isn't edited.
 
 | Change | Why |
 |---|---|
 | `compose.snapify.yaml` and `snapify/` with two PipeWire files | Fix the audio graph at 44.1 kHz, Spotify's rate, so nothing is resampled |
-| `COMPOSE_FILE` in `.env` | Encore's update steps (`docker compose pull && docker compose up -d`) keep the override |
-| `config.yaml`: the Snapcast template's stream line | Snapcast sends 44.1 kHz, 32-bit PCM |
-| `config.yaml`: `snapcast.listener: true` | Encore forwards Snapcast's audio at `/stream` on its own port |
+| `COMPOSE_FILE` in `.env` | Encore's update steps (`docker compose pull && docker compose up -d`) keep the change |
+| `config.yaml`: the Snapcast stream line | Snapcast sends 44.1 kHz, 32-bit PCM |
+| `config.yaml`: `snapcast.listener: true` | Encore forwards the audio at `/stream` on its own port |
 | `config.yaml`: Soloist API key, device name | Only if they weren't set |
 | Spotify preferences: `audio.normalize_v2=false` | Loudness normalization changes every sample |
 
-Backups go next to the originals: `config/config.yaml.snapify-<time>`,
+Backups: one `config/config.yaml.snapify-<time>` from before the first run,
 `.snapify/` in your Encore folder, and `prefs.snapify-before` in Soloist's data.
 
-Spotify's volume is held at 100% by Snapify on the Q2, not by the server: you
-change volume on the Q2. A phone can still move it; Snapify sets it back.
+Good to know:
 
-The 44.1 kHz clock applies to every output on this Encore server.
-
-## Link another Q2, or undo
-
-```sh
-bash snapify-server.sh --link   # link a Q2 again, or another one
-bash snapify-server.sh --undo   # put back everything the script changed
-```
-
-`--undo` restores `config.yaml`, Spotify's preferences, any earlier
-`compose.snapify.yaml` and `.env`, then starts Encore with the Compose files it
-used before. To stop the Q2 using this server, clear the Encore address in
-**Snapify → Settings**, or use the Spotify app instead.
-
-## Link from another network
-
-The Q2's setup page listens on its Wi-Fi address only, so the script must reach
-the Q2 directly. If the server and Q2 are on different networks:
-
-- Type the address and token on the Q2 in **Snapify → Settings**
-  (Encore WebSocket, then Encore control token), or
-- On a phone on the Q2's Wi-Fi, open **Snapify → Settings → Set up from your
-  phone**, scan the code and type the address and token in the form.
-
-`--link` runs on the Encore server only: it reads the token from Encore there.
-
-The control token is `proxy.token` in Encore's `config.yaml`, also shown under
-**Settings → Soloist** in Encore's console. It is not the console password or
-the Soloist API key.
+- The 44.1 kHz clock applies to every output on this Encore server.
+- You change volume on the Q2. Snapify holds Spotify's own volume at 100%; if a
+  phone moves it, Snapify sets it back.
+- Anyone who can reach Encore can listen to its stream. Keep it on your home
+  network or Tailscale, and never forward its port to the internet.
 
 ## What "unaltered" means
 
-Audio travels from Soloist through Snapcast to the Q2 as 44.1 kHz, 32-bit PCM,
-about 2.8 Mbit/s. That container carries 16-bit and 24-bit music exactly.
-
-For each track, Snapify checks the samples it receives:
+Audio travels from Soloist to the Q2 as 44.1 kHz, 32-bit PCM, about
+2.8 Mbit/s, which carries 16-bit and 24-bit music exactly. For each track,
+Snapify checks the samples it receives:
 
 | Q2 shows | Meaning |
 |---|---|
@@ -121,23 +165,27 @@ For each track, Snapify checks the samples it receives:
 | 24-bit · unaltered | Every sample fits 24 bits: what Soloist produced, unchanged |
 | Altered · not bit-perfect | Something scaled the samples: volume below 100%, normalization, or a lossy source |
 
-This shows the audio wasn't changed on the way from Soloist to the Q2. It
-doesn't prove that Spotify delivered a lossless file: Spotify plays the lossy
-version of tracks it has no lossless version of, and gives no way to check.
-Spotify Lossless is 16-bit or 24-bit at up to 44.1 kHz. On the test server,
-Soloist's streaming-quality preference was already Lossless
+This shows nothing changed the audio between Soloist and the Q2. It can't
+prove Spotify sent a lossless file: Spotify plays the lossy version of tracks
+it has no lossless version of. Spotify Lossless is 16-bit or 24-bit at up to
+44.1 kHz. Soloist's streaming quality was already Lossless on the test server
 (`audio.play_bitrate_non_metered_enumeration=5` in its `prefs` file); the
 script doesn't change it.
 
 ## Troubleshooting
 
-| Symptom | Check |
+| Symptom | What to do |
 |---|---|
-| A check fails | `cd ~/encore && docker compose logs --tail 50` |
-| Pairing never finishes | The phone is on the same Wi-Fi, not a guest network; Encore uses host networking |
-| "Couldn't reach the Q2" | Same Wi-Fi, the Q2's setup page still open (it closes after 5 minutes), no client isolation |
-| "Wrong PIN, or setup ended" | Start **Set up from your phone** again: five wrong PINs end it |
+| "Docker isn't installed" | [Install Docker](#install-docker), then run the script again |
+| "Docker isn't running" | `sudo systemctl start docker` |
+| "Port 80 is already in use" | Something else, often Pi-hole, uses port 80. Free it, or set Encore up on another port: [manual setup](server-manual.md) |
+| "Can't write to …/encore" | `sudo chown -R $USER ~/encore`, then run the script again |
+| A check shows ✗ | `cd ~/encore && docker compose logs --tail 50` |
+| Pairing never finishes | The phone is on the same Wi-Fi, not a guest network |
+| "Couldn't reach the Q2" | Same Wi-Fi, the setup page still open on the Q2 (it closes after 5 minutes), no client isolation. Or [link from another network](#link-from-another-network) |
+| "Wrong PIN, or setup ended" | Open **Set up from your phone** again: five wrong PINs end it |
 | Q2 shows "Altered" | Spotify's volume or normalization was changed from another device, or the track isn't lossless |
-| Silence after an Encore update | Run the script again: it is safe to repeat |
+| Silence after an Encore update | Run the script again |
+| You pressed Ctrl-C midway | Encore is started again for you. Run the script again, or `--undo` |
 
 See [validation](24-bit-validation.md) for the measurements behind this setup.

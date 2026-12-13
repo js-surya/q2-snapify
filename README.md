@@ -2,13 +2,11 @@
 
 Spotify through your own Encore server, unaltered, as a Q2 Pod card app.
 
-Snapify is a **Snapify** row on the Q2's Streaming page. It browses Spotify with
-the Spotify card app's librespot, and plays through Encore: Spotify's official
-Soloist client plays on your server, and Snapcast carries its audio to the Q2
-through Encore's own address. The Q2's Now Playing, buttons and scrubbing work
-as for any card app. Your Encore control token is sealed in
-[Q2 Vault](https://github.com/js-surya/q2-vault) when it's installed, else kept
-in a plain file on the card and moved into Vault once you install it.
+Snapify adds a **Snapify** row to the Q2's Streaming page. You browse Spotify
+on the Q2; Spotify's official Soloist client plays on your own
+[Encore](https://github.com/applied-chaos/encore) server, and the audio reaches
+the Q2 sample for sample. The Q2's Now Playing, buttons and scrubbing work as
+for any card app.
 
 **Spotify Premium is required.** Snapify does not implement a bypass of
 Spotify's PlayPlay DRM: Soloist handles playback and decryption, and Snapify
@@ -20,29 +18,67 @@ running Encore.
 
 ## What you need
 
-- A Shanling Q2 on **Q2 Pod 2.0.2** or later.
-- The **Spotify** card app from the Q2's App Store, signed in once. Snapify
-  browses with it.
-- **Spotify Premium** and your own **Soloist API key**
-  ([how to get one](#get-a-soloist-api-key)).
-- A **64-bit Linux machine** that is always on, such as a Raspberry Pi 4 or 5,
-  with Docker. It runs [Encore](https://github.com/applied-chaos/encore); the
-  setup script installs Encore if it isn't there. macOS and Windows can't run
-  Encore.
-- Recommended: **Q2 Vault** from the App Store, which seals the Encore token.
-- Wired headphones, Bluetooth headphones or a USB DAC.
+| | |
+|---|---|
+| **Q2** | A Shanling Q2 on **Q2 Pod 2.0.2** or later, with wired headphones, Bluetooth headphones or a USB DAC |
+| **Spotify app** | The **Spotify** card app from the Q2's App Store, signed in once. Snapify browses with it |
+| **Spotify account** | **Spotify Premium**, and your own **Soloist API key** ([how to get one](#get-a-soloist-api-key)) |
+| **Server** | A **64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5, with **Docker** ([install it](#2-on-the-server-install-docker)). macOS and Windows can't run Encore |
+| **Recommended** | **Q2 Vault** from the App Store, which seals the Encore token |
 
-## Download and setup
+You don't need Encore yet: the setup script installs it if it isn't there.
+
+## Setup
+
+### 1. On the Q2: install the apps
 
 1. Install **Spotify** from the Q2's App Store, open it once and sign in.
-   Snapify browses with it.
-2. [Install Snapify](docs/installation.md) from
-   [Releases](https://github.com/js-surya/q2-snapify/releases): extract it at
-   the card's root.
-3. On your Encore server, run the [setup script](docs/server-setup.md): one
-   command for a new or existing Encore, on Encore's stock image, with `--undo`.
-4. On the Q2, open **Snapify → Settings → Set up from your phone** and type the
-   address and PIN it shows into the script. Then play a song from Snapify.
+2. Download `q2-snapify.zip` from
+   [Releases](https://github.com/js-surya/q2-snapify/releases/latest) and
+   extract it at the root of the Q2's SD card
+   ([installation](docs/installation.md)).
+3. Start the Q2: **Snapify** is on Streaming.
+
+### 2. On the server: install Docker
+
+Skip this if `docker compose version` already works.
+
+```sh
+curl -fsSL https://get.docker.com | sh
+```
+
+That's Docker's own install script; it includes Docker Compose.
+
+### 3. On the server: run the setup script
+
+```sh
+base=https://github.com/js-surya/q2-snapify/releases/latest/download
+curl -fsSLO "$base/snapify-server.sh" -fsSLO "$base/snapify-server.sh.sha256"
+sha256sum -c snapify-server.sh.sha256
+bash snapify-server.sh
+```
+
+The script works in six steps and shows each one:
+
+| Step | What you do |
+|---|---|
+| 1 · Encore | Nothing, or press Enter to let it install Encore |
+| 2 · Console login and Soloist key | Choose a login for Encore's console, paste your Soloist key |
+| 3 · Settings for unaltered audio | Nothing |
+| 4 · Pair with Spotify | On your phone: Spotify → devices icon → pick the server → play anything |
+| 5 · Checks | Nothing: each check shows ✓ |
+| 6 · Link your Q2 | On the Q2: **Snapify → Settings → Set up from your phone**. Type its address and PIN into the script |
+
+Details, Tailscale and troubleshooting: [server setup](docs/server-setup.md).
+
+### 4. Play
+
+Play a song from **Snapify** on the Q2. **Snapify → Settings → Snapcast
+connection → Playback preferences** shows `16-bit · unaltered` or
+`24-bit · unaltered` for the playing track.
+
+To undo the server changes: `bash snapify-server.sh --undo`. To remove
+Snapify from the Q2: [uninstall](docs/installation.md#uninstall).
 
 ## Get a Soloist API key
 
@@ -87,15 +123,21 @@ sends that token to the Q2 for you.
 - The script backs up what it changes; `--undo` restores it and deletes the
   backups, which hold the key and token.
 
-See [installation](docs/installation.md#uninstall) to uninstall, and its
+- Snapify's ZIP includes no Spotify logins, API keys, Soloist, Encore image or
+  librespot: you use your own server and account.
+
+## How it works
+
+Snapify browses with the Spotify card app's librespot and a copy of its login.
+Playback runs on Encore: Soloist plays there, and its audio comes to the Q2
+through Encore's own address as 44.1 kHz, 32-bit PCM (about 2.8 Mbit/s). The
+Encore control token is sealed in [Q2 Vault](https://github.com/js-surya/q2-vault)
+when it's installed, else kept on the card and moved into Vault once you
+install it.
+
+Prefer your own Compose files or reverse proxy? See
+[manual setup](docs/server-manual.md). Problems on the Q2: see the
 [troubleshooting](docs/installation.md#troubleshooting) table.
-
-Prefer your own Compose files, a reverse proxy or Tailscale? See
-[manual setup](docs/server-manual.md). Audio travels as 44.1 kHz, 32-bit PCM
-(about 2.8 Mbit/s), and the Q2 shows per track whether it arrived unaltered.
-
-The package does not include Spotify logins, API keys, Soloist, an Encore image
-or librespot. You use your own server and account.
 
 ## What works
 
