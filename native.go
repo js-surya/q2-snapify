@@ -318,7 +318,7 @@ func runNative(ctx context.Context) error {
 				stopAudio()
 			}
 			if view.Track != depthTrack {
-				receivedDepth.reset()
+				receivedDepth.startTrack()
 				depthTrack = view.Track
 			}
 			rendered := view

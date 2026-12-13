@@ -29,6 +29,33 @@ Shanling Q2 and a Raspberry Pi 5 running Encore.
 4. On the Q2, open **Snapify → Settings → Set up from your phone** and type the
    address and PIN it shows into the script. Then play a song from Snapify.
 
+## Get a Soloist API key
+
+Encore plays through Soloist, Spotify's own headless client, which needs an
+API key of your own. The setup script asks for it once, if Encore doesn't
+have one yet.
+
+1. Sign in at the
+   [Spotify for Developers dashboard](https://developer.spotify.com/dashboard)
+   with the Spotify Premium account you will listen with.
+2. Open [Spotify Soloist API Key](https://developer.spotify.com/dashboard/soloist).
+   Accept Spotify's terms if it asks.
+3. Generate a key and copy it. There is no app, client ID or client secret to
+   create: the key is all Soloist needs.
+4. Paste it when the [setup script](docs/server-setup.md) asks for
+   "Soloist API key". The script reads it without showing it and writes it
+   only to Encore's `config.yaml` (`soloist.api_key`). In a
+   [manual setup](docs/server-manual.md) you put it there yourself.
+
+Keep the key secret, like a password: don't share it, post it, put it in a
+screenshot or a public repository, or type it on a command line that is saved
+in your shell history. Each person needs their own key. If it leaks, revoke or
+replace it on the same dashboard page and give Encore the new one. See
+Spotify's [Soloist guide](https://developer.spotify.com/documentation/soloist).
+
+The Soloist key isn't the Encore control token the Q2 uses: the setup script
+sends that token to the Q2 for you.
+
 Prefer your own Compose files, a reverse proxy or Tailscale? See
 [manual setup](docs/server-manual.md). Audio travels as 44.1 kHz, 32-bit PCM
 (about 2.8 Mbit/s), and the Q2 shows per track whether it arrived unaltered.
@@ -46,7 +73,11 @@ or librespot. You use your own server and account.
   a per-track "16-bit · unaltered" / "24-bit · unaltered" check. Spotify's
   volume is held at 100% so only the Q2's volume changes. The headphone jack
   plays it at 24-bit.
-- Bluetooth and USB output through the firmware's sink and volume.
+- Bluetooth headphones and USB DACs, through the firmware's sink and volume:
+  connect them as usual and Snapify follows the Q2's output, no setting
+  needed. The firmware's sink plays 16-bit, and Bluetooth itself re-encodes
+  the audio with the headphones' codec, so it isn't bit-perfect there; the
+  "unaltered" check still describes what arrived from Encore.
 - Encore connection status, automatic reconnect and Vault-backed token storage.
 
 ## Current limits
@@ -71,18 +102,16 @@ Use Go 1.25 or newer, Python 3 and a POSIX shell:
 ```sh
 go test -race ./...
 go vet ./...
-python3 -B tests/test_install.py
 ./build.sh
 ```
 
 Outputs are `dist/q2-snapify.zip`, and `dist/snapify-server.sh` with its
 `dist/snapify-server.sh.sha256` for the release.
-Packaging uses explicit file lists. Runtime settings, saved sessions and
-Spotify backups are excluded. The MIPS build includes the Q2 NaN2008 ELF flag.
+Packaging uses explicit file lists. Runtime settings and saved sessions are excluded. The MIPS build includes the Q2 NaN2008 ELF flag.
 
 ## Project scope
 
-The adapter replaces files only in the user's local Spotify card installation.
-Original files are backed up. It does not modify upstream q2-spotify,
-librespot or Q2 Pod firmware. The server setup uses Encore's stock image. See [NOTICE](NOTICE) and the included
+Snapify is its own card app in `.snapify`. It reads the Spotify card app's
+librespot and a copy of its login, and changes nothing in `.librespot`,
+upstream q2-librespot or Q2 Pod firmware. The server setup uses Encore's stock image. See [NOTICE](NOTICE) and the included
 licences for attribution. Snapify is an independent project.

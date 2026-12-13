@@ -107,3 +107,28 @@ func TestBitPerfectRows(t *testing.T) {
 		t.Fatal("unknown choices are refused")
 	}
 }
+
+// Encore announces a new track about a second before its audio reaches the Q2, and a skip or a
+// track change may fade the old one out: the first seconds after a track change are not measured.
+func TestDepthCheckSkipsATrackChangesFirstSeconds(t *testing.T) {
+	var d depthCheck
+	d.add(samples32(0x12340000))
+	d.startTrack()
+	fade := make([]byte, depthGraceBytes)
+	for i := 0; i < len(fade); i += 4 {
+		binary.LittleEndian.PutUint32(fade[i:], 0x12345601) // scaled: a fade or the old track
+	}
+	d.add(fade[:len(fade)/2])
+	d.add(fade[len(fade)/2:])
+	if d.label() != "" {
+		t.Fatalf("the grace period was measured: %q", d.label())
+	}
+	d.add(samples32(0x12340000, 0x00010000))
+	if d.label() != "16-bit · unaltered" {
+		t.Fatalf("after the grace period: %q", d.label())
+	}
+	d.add(samples32(0x12345601))
+	if d.label() != "Altered · not bit-perfect" {
+		t.Fatal("a scaled sample after the grace period still counts")
+	}
+}

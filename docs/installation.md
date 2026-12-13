@@ -20,7 +20,8 @@ is an independent project, not endorsed by Spotify.
 - [Q2 Vault](https://github.com/js-surya/q2-vault/releases), which keeps the
   Encore control token.
 - Your own [Encore](https://github.com/applied-chaos/encore) server with Spotify
-  Premium and a Soloist API key: see [server setup](server-setup.md).
+  Premium and a Soloist API key: see
+  [how to get one](../README.md#get-a-soloist-api-key) and [server setup](server-setup.md).
 - Wired headphones, Bluetooth headphones or a USB DAC. The headphone jack
   receives 24-bit audio directly. Bluetooth and USB play through the firmware's
   16-bit output.

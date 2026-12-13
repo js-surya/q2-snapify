@@ -13,7 +13,8 @@ or Tailscale? See [manual setup](server-manual.md).
 - A 64-bit Linux machine (arm64 or amd64), such as a Raspberry Pi 4 or 5, with
   Docker and Docker Compose v2. The script tells you how to install Docker if
   it's missing.
-- Spotify Premium and a [Soloist API key](https://developer.spotify.com/documentation/soloist).
+- Spotify Premium and a Soloist API key: see
+  [how to get one](../README.md#get-a-soloist-api-key).
 - The Q2 with Snapify installed ([installation](installation.md)), on the same
   Wi-Fi as the server for the linking step. See
   [linking from another network](#link-from-another-network) if it isn't.

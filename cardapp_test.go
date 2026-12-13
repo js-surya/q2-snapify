@@ -33,13 +33,7 @@ func TestCardRowKinds(t *testing.T) {
 	if r := cardRow("artist", q2spot.Row{Kind: "track", URI: "spotify:track:t"}); r.URI != "play" || r.Context != "spotify:track:t" {
 		t.Fatalf("track without context = %#v", r)
 	}
-	if r := cardRow("collection", q2spot.Row{Kind: "track", URI: "spotify:track:t", Context: "c1", Position: "4"}); r.URI != "playcollection" || r.Context != "c1\t4" {
-		t.Fatalf("downloaded playlist track = %#v", r)
-	}
-	if r := cardRow("downloaded", q2spot.Row{Kind: "track", URI: "spotify:track:t"}); r.URI != "playdownload" || r.Context != "spotify:track:t" {
-		t.Fatalf("downloaded track = %#v", r)
-	}
-	if r := cardRow("playlists", q2spot.Row{Kind: "playlist", URI: "spotify:playlist:p", Position: "0"}); r != (q2spot.Row{Kind: "list", URI: "playlist", Context: "spotify:playlist:p", Position: "download"}) {
+	if r := cardRow("playlists", q2spot.Row{Kind: "playlist", URI: "spotify:playlist:p", Position: "0"}); r != (q2spot.Row{Kind: "list", URI: "playlist", Context: "spotify:playlist:p"}) {
 		t.Fatalf("playlist = %#v", r)
 	}
 	if r := cardRow("artists", q2spot.Row{Kind: "artist", URI: "spotify:artist:x", Title: "X"}); r.Kind != "list" || r.URI != "artist" || r.Context != "spotify:artist:x" {
@@ -139,35 +133,26 @@ func TestCardPlayOpensNowPlaying(t *testing.T) {
 	}
 }
 
-func TestCardDownloadControls(t *testing.T) {
-	calls, inner := recorder(q2spot.Reply{Status: "ok", Rows: []q2spot.Row{{Kind: "track", URI: "spotify:track:t", Context: "spotify:playlist:p", Position: "0"}}})
-	r := cardBrowse("playlist", []string{"spotify:playlist:p"}, inner, false)
-	if r.Rows[0].URI != "download" || r.Rows[0].Context != "spotify:playlist:p" {
-		t.Fatalf("a playlist's first page starts %#v", r.Rows[0])
+// Downloads, Local Spotify and signing out are the Spotify app's: Snapify's page offers none.
+func TestCardHasNoDownloadsOrSignOut(t *testing.T) {
+	_, inner := recorder(q2spot.Reply{Status: "ok", Rows: []q2spot.Row{{Kind: "track", URI: "spotify:track:t", Context: "spotify:playlist:p", Position: "0"}}})
+	for _, page := range []struct {
+		op   string
+		args []string
+	}{{"liked", nil}, {"playlist", []string{"spotify:playlist:p"}}, {"account", nil}} {
+		for _, row := range cardBrowse(page.op, page.args, inner, false).Rows {
+			if row.URI == "download" || row.URI == "downloadliked" || row.URI == "jobmenu" || row.URI == "signoutask" {
+				t.Fatalf("%s lists %#v", page.op, row)
+			}
+		}
 	}
-	r = cardBrowse("playlist", []string{"spotify:playlist:p", "50"}, inner, false)
-	if r.Rows[0].URI == "download" {
-		t.Fatal("a later page repeats Download Playlist")
+	if r := cardRow("playlists", q2spot.Row{Kind: "playlist", URI: "spotify:playlist:p"}); r.Position != "" {
+		t.Fatalf("holding Play on a playlist still downloads it: %#v", r)
 	}
-	r = cardBrowse("jobs", nil, inner, false)
-	if r.Message != "refresh" {
-		t.Fatalf("Download Progress doesn't refresh: %#v", r)
-	}
-	r = cardBrowse("jobmenu", []string{"c1"}, inner, false)
-	if len(r.Rows) != 6 || r.Rows[0].URI != "job" || r.Rows[0].Context != "c1\tpause" {
-		t.Fatalf("jobmenu = %#v", r)
-	}
-	*calls = nil
-	inner2 := func(op string, args []string) q2spot.Reply {
-		*calls = append(*calls, call{op, args})
-		return q2spot.Reply{Status: "ok", Message: "Remove 3 downloads?"}
-	}
-	r = cardBrowse("removeask", []string{"all\t"}, inner2, false)
-	if got := (*calls)[0]; got.op != "remove" || !reflect.DeepEqual(got.args, []string{"all", ""}) {
-		t.Fatalf("removeask asks %#v", got)
-	}
-	if r.Rows[0].Title != "Remove 3 downloads?" || r.Rows[1].URI != "remove" || r.Rows[1].Context != "all\t\tconfirm" {
-		t.Fatalf("removeask = %#v", r)
+	for _, op := range []string{"download", "downloadliked", "downloads", "jobmenu", "removeask", "remove", "signout", "signoutask", "collection", "downloaded", "playdownload"} {
+		if browseOps[op] {
+			t.Fatalf("%s still reaches the browser", op)
+		}
 	}
 }
 

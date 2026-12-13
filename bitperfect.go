@@ -27,11 +27,21 @@ type depthCheck struct {
 	carry []byte
 	heard bool
 	bits  int // 16, 24 or 32 (altered)
+	skip  int // bytes still to pass unmeasured after a track change
 }
+
+// depthGraceBytes is four seconds of 44.1 kHz stereo 32-bit audio. Encore names the new track
+// about a second before its audio arrives, and a skip or track change may fade the old one out:
+// those samples are scaled, and would mark a bit-perfect track altered.
+const depthGraceBytes = 4 * 44100 * 2 * 4
 
 func (d *depthCheck) add(b []byte) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.skip > 0 {
+		n := min(d.skip, len(b))
+		b, d.skip = b[n:], d.skip-n
+	}
 	if len(d.carry) > 0 {
 		need := 4 - len(d.carry)
 		if len(b) < need {
@@ -66,7 +76,15 @@ func (d *depthCheck) sample(v uint32) {
 
 func (d *depthCheck) reset() {
 	d.mu.Lock()
-	d.carry, d.heard, d.bits = d.carry[:0], false, 0
+	d.carry, d.heard, d.bits, d.skip = d.carry[:0], false, 0, 0
+	d.mu.Unlock()
+}
+
+// startTrack starts over for a new track, leaving its first depthGraceBytes unmeasured.
+func (d *depthCheck) startTrack() {
+	d.reset()
+	d.mu.Lock()
+	d.skip = depthGraceBytes
 	d.mu.Unlock()
 }
 

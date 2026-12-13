@@ -14,7 +14,8 @@ import (
 // cardBrowse puts them in the card-app kinds, as q2-librespot's src/q2card.rs does: list (uri
 // the op, context its arguments), action, switch, info, search and nowplaying. A row has one
 // context, so several arguments are joined by tabs there and split again here; Position carries
-// the op a held Play/Pause sends.
+// the op a held Play/Pause sends. Downloads, Local Spotify and signing out stay the Spotify
+// app's: Snapify's page has none of them.
 
 var cardMenu = [][2]string{
 	{"liked", "Liked Songs"},
@@ -42,12 +43,6 @@ func cardBrowse(op string, raw []string, inner func(string, []string) q2spot.Rep
 	if op == "enqueue" && len(args) > 1 {
 		args = args[len(args)-1:] // a held Play/Pause sends the play context: the track is last
 	}
-	arg := func(i int) string {
-		if i < len(args) {
-			return args[i]
-		}
-		return ""
-	}
 	switch op {
 	case "menu":
 		rows := []q2spot.Row{cardItem("search", "", "", "Search", ""), cardItem("nowplaying", "", "", "Now Playing", "")}
@@ -55,31 +50,6 @@ func cardBrowse(op string, raw []string, inner func(string, []string) q2spot.Rep
 			rows = append(rows, cardItem("list", m[0], "", m[1], ""))
 		}
 		return cardPage(rows...)
-	case "downloads":
-		return cardPage(
-			cardItem("list", "collections", "", "Downloaded Playlists", ""),
-			cardItem("list", "downloaded", "", "Downloaded Tracks", ""),
-			cardItem("list", "jobs", "", "Download Progress", ""),
-			cardItem("list", "removeask", "all\t", "Clear All Downloads…", "Keeps login and settings"))
-	case "jobmenu":
-		var rows []q2spot.Row
-		for _, a := range [][2]string{{"pause", "Pause"}, {"resume", "Resume"}, {"cancel", "Cancel Download"}, {"retry", "Retry Failed"}, {"update", "Update Download"}} {
-			rows = append(rows, cardItem("action", "job", arg(0)+"\t"+a[0], a[1], ""))
-		}
-		rows = append(rows, cardItem("list", "removeask", "collections\t"+arg(0), "Remove Download", ""))
-		return cardPage(rows...)
-	case "removeask":
-		r := inner("remove", []string{arg(0), arg(1)})
-		if r.Status != "ok" {
-			return r
-		}
-		warn := ""
-		if arg(0) == "tracks" {
-			warn = "Track removal can make playlists incomplete"
-		}
-		return cardPage(info(r.Message, warn), cardItem("action", "remove", arg(0)+"\t"+arg(1)+"\tconfirm", "Remove", ""))
-	case "signoutask":
-		return cardPage(cardItem("action", "signout", "", "Sign Out", "Removes the login and downloads"))
 	case "search":
 		if len(args) == 1 {
 			var rows []q2spot.Row
@@ -89,40 +59,19 @@ func cardBrowse(op string, raw []string, inner func(string, []string) q2spot.Rep
 			return cardPage(rows...)
 		}
 	}
-	firstPage := false
-	switch op {
-	case "liked":
-		firstPage = len(args) == 0
-	case "playlist", "collection":
-		firstPage = len(args) <= 1
-	}
 	r := inner(op, args)
 	if r.Status != "ok" {
 		return r
 	}
-	rows := make([]q2spot.Row, 0, len(r.Rows)+2)
-	if firstPage {
-		switch op {
-		case "liked":
-			rows = append(rows, cardItem("action", "downloadliked", "", "Download Liked Songs", "For offline listening"))
-		case "playlist":
-			rows = append(rows, cardItem("action", "download", arg(0), "Download Playlist", "For offline listening"))
-		case "collection":
-			rows = append(rows, cardItem("list", "jobmenu", arg(0), "Download Controls", "Update, retry, pause, resume or cancel"))
-		}
-	}
+	rows := make([]q2spot.Row, 0, len(r.Rows))
 	for _, row := range r.Rows {
 		rows = append(rows, cardRow(op, row))
 	}
 	switch op {
-	case "play", "skip", "playcollection", "playdownload":
+	case "play", "skip":
 		if nowPlaying {
 			r.Message = "nowplaying"
 		}
-	case "account":
-		rows = append(rows, cardItem("list", "signoutask", "", "Sign Out", ""))
-	case "jobs":
-		r.Message = "refresh"
 	}
 	r.Rows = rows
 	return r
@@ -137,20 +86,12 @@ func cardRow(op string, r q2spot.Row) q2spot.Row {
 	case "album", "artist":
 		out.Kind, out.URI, out.Context = "list", r.Kind, r.URI
 	case "playlist":
-		out.Kind, out.URI, out.Context, out.Position = "list", "playlist", r.URI, "download"
-	case "collection":
-		out.Kind, out.URI, out.Context = "list", "collection", r.URI
-	case "job":
-		return q2spot.Row{Kind: "list", URI: "jobmenu", Context: r.URI, Title: r.Context, Subtitle: r.Title + " · " + r.Subtitle}
+		out.Kind, out.URI, out.Context = "list", "playlist", r.URI
 	case "track":
 		out.Kind = "action"
 		switch {
 		case op == "queue":
 			out.URI, out.Context = "skip", at+"\t"+r.URI
-		case op == "collection":
-			out.URI, out.Context = "playcollection", r.Context+"\t"+at
-		case op == "downloaded":
-			out.URI, out.Context = "playdownload", r.URI
 		case r.Context == "":
 			out.URI, out.Context, out.Position = "play", r.URI, "enqueue"
 		default:
@@ -197,11 +138,8 @@ func firmwareCaps(word string) bool {
 // op on the page is Setup's.
 var browseOps = map[string]bool{
 	"liked": true, "playlists": true, "albums": true, "artists": true, "queue": true, "settings": true,
-	"account": true, "search": true, "album": true, "artist": true, "playlist": true, "collection": true,
-	"collections": true, "downloaded": true, "jobs": true, "jobmenu": true, "job": true, "removeask": true,
-	"remove": true, "signoutask": true, "signout": true, "play": true, "skip": true, "enqueue": true,
-	"shuffle": true, "repeat": true, "playcollection": true, "playdownload": true, "download": true,
-	"downloadliked": true, "downloads": true,
+	"account": true, "search": true, "album": true, "artist": true, "playlist": true,
+	"play": true, "skip": true, "enqueue": true, "shuffle": true, "repeat": true,
 }
 
 // routeCard answers one request on Snapify's page: the browser's levels through browse, and
