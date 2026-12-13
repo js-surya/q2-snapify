@@ -20,7 +20,7 @@ func TestFirmwareOutputRoutes(t *testing.T) {
 		{"wired", "", "plughw:0,0", "", false, false},
 		{"bluetooth", "plug:bluealsa 30\n", "plug:bluealsa", "30", true, false},
 		{"hardware volume", "usb h55\n", "usb", "h55", true, false},
-		{"wired mono", "plughw:0,0 h40\n", "plughw:0,0", "h40", true, false},
+		{"wired, as 2.0.2 writes it", "plughw:0,0 h40\n", "plughw:0,0", "h40", false, false},
 		{"missing volume", "plug:bluealsa", "", "", false, true},
 		{"bad volume", "plug:bluealsa loud", "", "", false, true},
 		{"excessive volume", "plug:bluealsa 101", "", "", false, true},

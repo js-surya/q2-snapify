@@ -1,5 +1,10 @@
 # Development playback and setup changes
 
+These notes record the development branch when Snapify replaced the Spotify
+launcher on Q2 Pod 2.0.1 and earlier. Since Q2 Pod 2.0.2 Snapify is its own card
+app: see [installation](installation.md). Local Spotify, downloads and the
+adapter's backup now belong to the Spotify card app.
+
 These changes run in the card adapter, Setup app and optional Encore server
 image. They require no Q2 Pod firmware patch. The published q2-v0.1 archives
 do not contain them; build this branch to test them.
@@ -18,7 +23,7 @@ Bluetooth transmission uses the negotiated codec. A "24-bit · unaltered" label
 describes the samples received, not what Bluetooth carries. Wired output plays
 them as packed 24-bit PCM.
 
-In Snapify Setup → Snapcast connection → Playback preferences:
+In Snapify → Settings → Snapcast connection → Playback preferences:
 
 - **150 / 350 / 800 ms:** choose buffering for latency versus network tolerance.
   Balanced 350 ms is the default. These are client buffer targets, not measured
@@ -90,13 +95,8 @@ is written through Vault and is never echoed in the page. The form rejects
 cross-origin requests and oversized submissions. Use a trusted LAN: the local
 HTTP form is not encrypted. Wi-Fi client isolation can prevent access.
 
-**Maintenance → Re-apply adapter** verifies the original Spotify backup's
-SHA-256 manifest, then reinstalls the wrapper without replacing the backup,
-settings or login. This recovers the adapter after a Spotify App Store update;
-it does not automatically replace the preserved browsing helper with that update.
-
-**Run diagnostics** checks Vault availability, backup hashes, the received stream
-format, selected output and recent buffer/jitter statistics. Its JSON file is
+**Run diagnostics** checks Vault availability, whether the Spotify app's login is
+there, the received stream format, selected output and recent buffer/jitter statistics. Its JSON file is
 `/tmp/q2-snapify-diagnostics.json`. No token, private endpoint, Spotify username
 or track identifier is included. A header probe verifies stream format, not
 original Spotify source quality or audible output.

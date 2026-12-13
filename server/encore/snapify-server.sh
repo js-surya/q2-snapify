@@ -215,7 +215,7 @@ lan_ip() { ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/
 link_q2() {
 	local q2 pin addr suggest
 	suggest="ws://$(lan_ip)$([ "$PORT" = 80 ] || echo ":$PORT")"
-	say "On the Q2: Streaming → Snapify Setup → Set up from your phone."
+	say "On the Q2: Snapify → Settings → Set up from your phone."
 	say "It shows an address and a PIN."
 	ask q2 "Q2 address shown (like 192.168.1.50:8888)"
 	ask pin "PIN"
@@ -286,7 +286,7 @@ undo() {
 	IFS=: read -ra list <<<"$files"
 	for f in "${list[@]}"; do args+=(-f "$f"); done
 	compose "${args[@]}" up -d
-	ok "Encore is back to how it was. On the Q2, Snapify Setup can sign out of Encore."
+	ok "Encore is back to how it was. On the Q2, Snapify → Settings can clear the Encore address."
 }
 
 # --- Main -----------------------------------------------------------------------
@@ -384,7 +384,7 @@ main() {
 
 	step "Link your Q2"
 	link_q2 || exit 1
-	printf '\n%sDone.%s Play a song on the Q2. Snapify Setup → Playback preferences shows\n' "$bold" "$off"
+	printf '\n%sDone.%s Play a song on the Q2. Snapify → Settings → Playback preferences shows\n' "$bold" "$off"
 	printf '"16-bit · unaltered" or "24-bit · unaltered" for the track that is playing.\n'
 }
 

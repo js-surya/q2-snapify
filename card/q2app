@@ -1,3 +1,6 @@
-name=Snapify Setup
-row=streaming
+name=Snapify
+source=1
+seek=1
+search=Search Spotify
 needs=vault
+wifi=1

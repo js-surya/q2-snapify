@@ -9,24 +9,27 @@ import (
 	"time"
 )
 
+// Snapify browses with the Spotify card app's librespot (Q2 Pod 2.0.2's .librespot), run read-only
+// as a silent helper: its own cache, a copy of the Spotify app's login, no Spotify Connect
+// discovery and no audio. Playback is Encore's.
+const (
+	spotifyApp   = "/mnt/mmc/.librespot"
+	catalogCache = "/mnt/mmc/.snapify/cache"
+)
+
 func runCatalog(ctx context.Context) {
 	for ctx.Err() == nil {
 		mode := backendName()
-		binary := "/mnt/mmc/.snapify/q2-catalog"
+		binary := filepath.Join(spotifyApp, "q2-librespot")
+		copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache)
 		log, err := os.OpenFile("/tmp/q2-catalog.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
 			return
 		}
 		childCtx, cancel := context.WithCancel(ctx)
-		refusals := newRefusalWatch("/tmp/q2-catalog.log")
-		args := []string{"--disable-discovery", "--name", "Q2-Catalog", "--cache", "/mnt/mmc/.spotify/cache",
-			"--browse-socket", catalogSocket, "--control-socket", catalogControlPath, "--status-file", catalogStatePath}
-		if mode == "local" {
-			args = append(args, "--backend", "subprocess", "--device", "/bin/sh /mnt/mmc/.snapify/spotify-backup/aplay.sh",
-				"--volume-ctrl", "fixed", "--initial-volume", "100")
-		} else {
-			args = append(args, "--backend", "pipe")
-		}
+		args := []string{"--disable-discovery", "--name", "Q2-Catalog", "--cache", catalogCache,
+			"--browse-socket", catalogSocket, "--control-socket", catalogControlPath, "--status-file", catalogStatePath,
+			"--backend", "pipe"}
 		command := exec.CommandContext(childCtx, binary, args...)
 		catalogProcessOptions(command)
 		command.Stdout = io.Discard
@@ -60,14 +63,6 @@ func runCatalog(ctx context.Context) {
 						<-exited
 						break child
 					}
-					if mode == "local" && refusals.seen() {
-						if switched, err := markRefused(); err == nil && switched {
-							changed = true
-							cancel()
-							<-exited
-							break child
-						}
-					}
 					if !ready {
 						if _, err := os.Stat(catalogSocket); err == nil {
 							if atomicWrite(catalogModePath, []byte(mode+"\n")) == nil {
@@ -94,7 +89,27 @@ func runCatalog(ctx context.Context) {
 	}
 }
 
+// catalogInstalled reports whether Snapify can browse: the Spotify card app is on the card and a
+// login, the app's or Snapify's copy of it, is there.
 func catalogInstalled() bool {
-	_, err := os.Stat(filepath.Join("/mnt/mmc/.snapify", "q2-catalog"))
-	return err == nil
+	if _, err := os.Stat(filepath.Join(spotifyApp, "q2-librespot")); err != nil {
+		return false
+	}
+	return copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache)
+}
+
+// copyLogin brings the Spotify app's saved login (librespot's credentials.json) into Snapify's
+// cache when it is newer than Snapify's copy. It reports whether Snapify has a login.
+func copyLogin(from, to string) bool {
+	src, dst := filepath.Join(from, "credentials.json"), filepath.Join(to, "credentials.json")
+	theirs, err := os.Stat(src)
+	ours, ownErr := os.Stat(dst)
+	if err == nil && (ownErr != nil || theirs.ModTime().After(ours.ModTime())) {
+		if b, err := os.ReadFile(src); err == nil && os.MkdirAll(to, 0700) == nil && atomicWrite(dst, b) == nil {
+			os.Chmod(dst, 0600)
+			os.Chtimes(dst, theirs.ModTime(), theirs.ModTime())
+			return true
+		}
+	}
+	return ownErr == nil
 }

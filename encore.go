@@ -139,13 +139,13 @@ func (e *encoreClient) apply(event soloEvent, now time.Time) {
 func encoreToken() (string, error) {
 	b, err := vault.Get()
 	if err != nil {
-		return "", errors.New("Save the Encore control token in Snapify Setup")
+		return "", errors.New("Save the Encore control token in Snapify → Settings")
 	}
 	var secret struct {
 		Token string `json:"encore_token"`
 	}
 	if json.Unmarshal(b, &secret) != nil || secret.Token == "" {
-		return "", errors.New("Save the Encore control token in Snapify Setup")
+		return "", errors.New("Save the Encore control token in Snapify → Settings")
 	}
 	return secret.Token, nil
 }
@@ -241,7 +241,7 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 			if err != nil {
 				problem := "Cannot reach Encore. Check Wi-Fi and Tailscale."
 				if response != nil && (response.StatusCode == 401 || response.StatusCode == 403) {
-					problem = "Encore rejected the control token. Update it in Snapify Setup."
+					problem = "Encore rejected the control token. Update it in Snapify → Settings."
 				} else {
 					var dns *net.DNSError
 					var tlsErr *tls.CertificateVerificationError

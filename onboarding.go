@@ -120,7 +120,7 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 			return
 		}
 		used = true
-		fmt.Fprintln(w, "Saved securely in Vault. Return to Snapify Setup on your Q2 and select Encore playback.")
+		fmt.Fprintln(w, "Saved securely in Vault. Open Snapify on your Q2 and play a song.")
 		if completed != nil {
 			completed()
 		}

@@ -23,7 +23,8 @@ import (
 	"github.com/js-surya/q2-snapify/internal/q2spot"
 )
 
-const appSocket = "/tmp/q2-snapify.browse.sock"
+// appSocket is Setup's own socket, which the page router (cardRoute) and the player ask.
+const appSocket = "/tmp/q2-snapify.app.sock"
 
 type settings struct {
 	EncoreURL       string          `json:"encore_url,omitempty"`
@@ -117,11 +118,7 @@ func serve(ctx context.Context, path string) error {
 	var audioMu sync.Mutex
 	var audioRequested time.Time
 	startAudio := func() error {
-		if _, err := os.Stat("/mnt/mmc/.spotify/snapify-adapter"); err == nil {
-			control, err := net.DialTimeout("unixgram", nativeSocket, time.Second)
-			if err != nil {
-				return errors.New("Open Streaming → Spotify once to start native playback")
-			}
+		if control, err := net.DialTimeout("unixgram", nativeSocket, time.Second); err == nil {
 			control.Close()
 			return nil
 		}
@@ -405,14 +402,9 @@ func serve(ctx context.Context, path string) error {
 		}
 		switch op {
 		case "maintenance":
-			return reply(action("diagnose", "Test connection and save diagnostics", ""), action("reapply", "Re-apply Spotify adapter", ""))
+			return reply(action("diagnose", "Test connection and save diagnostics", ""))
 		case "diagnose":
 			return diagnose(ctx, s, encore)
-		case "reapply":
-			if err := reapplyAdapter(ctx, "/mnt/mmc"); err != nil {
-				return fail(err)
-			}
-			return q2spot.Reply{Status: "ok", Message: "Adapter restored. App Store replacements take effect next Spotify start."}
 		case "backend":
 			if len(args) != 1 || (args[0] != "local" && args[0] != "encore") {
 				return failure("Choose Local or Encore")
@@ -426,20 +418,8 @@ func serve(ctx context.Context, path string) error {
 			if s.FallbackLocal {
 				fallback = "on"
 			}
-			if localRefused() {
-				return reply(info("Active backend", backendDisplayName()),
-					info("Spotify refused local playback", "This account plays through Encore only"),
-					action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"),
-					action("refusal-check", "Check Local Spotify again", ""))
-			}
 			return reply(info("Active backend", backendDisplayName()), action("backend", "Local Spotify", "local"), action("backend", "Encore / Soloist", "encore"), action("fallback-toggle", "Auto local fallback: "+fallback, ""))
-		case "refusal-check":
-			clearRefused()
-			return q2spot.Reply{Status: "ok", Message: "Play a song with Local Spotify to check"}
 		case "fallback-toggle":
-			if localRefused() {
-				return failure("Spotify refused local playback for this account")
-			}
 			s.FallbackLocal = !s.FallbackLocal
 			if err := save(path, s); err != nil {
 				return fail(err)
@@ -473,7 +453,6 @@ func serve(ctx context.Context, path string) error {
 			if s.EncoreURL != "" {
 				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: append(setupRows, []q2spot.Row{
 					info("Encore", encore.status()),
-					list("backend-menu", "Playback backend", "", ""),
 					q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Subtitle: s.EncoreURL, Position: s.EncoreURL},
 					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: "Stored in Vault"},
 					list("audio", "Snapcast connection", "", ""),
@@ -481,12 +460,9 @@ func serve(ctx context.Context, path string) error {
 				}...)}
 			}
 			return reply(append(setupRows, []q2spot.Row{
-				info("Playback and browsing", "Open Streaming → Spotify"),
-				list("backend-menu", "Playback backend", "", ""),
+				info("Set up Encore", "Run the server script, or enter its address and token"),
 				q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Position: s.EncoreURL},
 				q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: "Stored in Vault"},
-				list("sp-devices", "Spotify Connect device", "", ""),
-				list("sp-settings", "Spotify sign-in", "", ""),
 				list("audio", "Snapcast connection", "", ""),
 				list("maintenance", "Maintenance", "", ""),
 			}...)...)
@@ -594,6 +570,12 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// One card app: the player and page (runNative) beside Settings (serve), which it asks.
+	go func() {
+		if err := runNative(ctx); err != nil {
+			log.Printf("player: %v", err)
+		}
+	}()
 	return serve(ctx, filepath.Join(filepath.Dir(exe), "settings.json"))
 }
 

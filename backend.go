@@ -24,10 +24,11 @@ const (
 	catalogControlPath = "/tmp/q2-catalog.control.sock"
 )
 
+// Local Spotify is the Spotify card app's own since Q2 Pod 2.0.2: Snapify plays through Encore only.
+func fallbackAllowed(settings) bool { return false }
+
 func localBackend() bool {
-	_, selected := os.Stat(backendSelection)
-	_, fallback := os.Stat(fallbackSelection)
-	return selected != nil || fallback == nil
+	return false
 }
 
 func backendName() string {

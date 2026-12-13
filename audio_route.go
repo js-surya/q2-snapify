@@ -8,10 +8,13 @@ import (
 	"strings"
 )
 
-const nativeOutputPath = "/tmp/q2-librespot.out"
+const nativeOutputPath = "/tmp/q2-snapify.out"
 
-// The firmware leaves this file absent for the normal headphone DAC. Other
-// outputs carry a device and volume for its existing q2video -s sink.
+// Q2 Pod 2.0.2 writes this file for every source app: "plughw:0,0 hVOL" on the
+// headphone DAC, which applies the volume itself, and a device and volume for
+// Bluetooth or a USB DAC. q2video -s plays only 16-bit, so the DAC is played
+// directly at 24-bit and only the others use the firmware's sink. 2.0.2 no
+// longer marks Mono Audio here, so it isn't applied on the DAC.
 type audioRoute struct {
 	device, volume string
 	firmwareSink   bool
@@ -31,7 +34,7 @@ func parseAudioRoute(b []byte) (audioRoute, error) {
 	if err != nil || volume < 0 || volume > 100 {
 		return audioRoute{}, errors.New("invalid firmware output volume")
 	}
-	return audioRoute{device: f[0], volume: f[1], firmwareSink: true}, nil
+	return audioRoute{device: f[0], volume: f[1], firmwareSink: f[0] != "plughw:0,0"}, nil
 }
 
 func readAudioRoute(path string) (audioRoute, error) {

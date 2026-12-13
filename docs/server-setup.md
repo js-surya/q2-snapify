@@ -49,12 +49,12 @@ The script works in six steps and says what it's doing at each:
    Spotify, tap the devices icon and choose your server's name. The script
    waits for the pairing, then turns off loudness normalization.
 5. **Checks.** It confirms each setting on the running server.
-6. **Link your Q2.** On the Q2, open **Streaming → Snapify Setup → Set up from
-   your phone**. It shows an address and a six-digit PIN. Type both into the
+6. **Link your Q2.** On the Q2, open **Snapify → Settings → Set up from your
+   phone**. It shows an address and a six-digit PIN. Type both into the
    script, and the address the Q2 should use for this server. The script sends
    the Encore address and control token straight to the Q2's Vault.
 
-Then play a song on the Q2. **Snapify Setup → Snapcast connection → Playback
+Then play a song on the Q2. **Snapify → Settings → Snapcast connection → Playback
 preferences → Receiving** shows what reached the Q2 for the current track.
 
 ## What it changes
@@ -87,15 +87,15 @@ bash snapify-server.sh --undo   # put back everything the script changed
 
 `--undo` restores `config.yaml`, Spotify's preferences, any earlier
 `compose.snapify.yaml` and `.env`, then starts Encore with the Compose files it
-used before. To stop the Q2 using this server, choose **Local Spotify** in
-Snapify Setup.
+used before. To stop the Q2 using this server, clear the Encore address in
+**Snapify → Settings**, or use the Spotify app instead.
 
 ## Link from another network
 
 The Q2's setup page listens on its Wi-Fi address only, so the script must reach
 the Q2 directly. If the server and Q2 are on different networks:
 
-- Type the address and token on the Q2 in **Streaming → Snapify Setup**
+- Type the address and token on the Q2 in **Snapify → Settings**
   (Encore WebSocket, then Encore control token), or
 - Copy the script to a computer on the Q2's Wi-Fi that has Docker and run
   `--link` there. It needs the Encore address and the control token.

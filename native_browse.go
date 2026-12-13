@@ -27,7 +27,7 @@ func nativeAPI(ctx context.Context, c *spotifyClient, s settings, op string, arg
 	}
 	fail := func(err error) q2spot.Reply {
 		if err == responseError(403) && (op == "liked" || op == "albums" || op == "artists") {
-			return failure("Reconnect Spotify in Snapify Setup to allow library access")
+			return failure("Reconnect Spotify in Snapify → Settings to allow library access")
 		}
 		return failure(err.Error())
 	}
@@ -39,7 +39,7 @@ func nativeAPI(ctx context.Context, c *spotifyClient, s settings, op string, arg
 		return reply()
 	}
 	if !c.signedIn(s.SpotifyID) {
-		return failure("Sign in through Streaming → Snapify Setup")
+		return failure("Sign in through Snapify → Settings")
 	}
 	if op == "account" {
 		return reply(q2spot.Row{Kind: "account", Title: "Snapify", Subtitle: "Soloist / Encore"})

@@ -18,8 +18,11 @@ import (
 	"github.com/js-surya/q2-snapify/internal/q2spot"
 )
 
-const nativeState = "/tmp/q2-librespot.state"
-const nativeSocket = "/tmp/q2-librespot.sock"
+// Snapify is the source card app snapify (Q2 Pod 2.0.2): the firmware reads its status file,
+// sends its keys to its socket and asks its pages on its browse socket.
+const nativeState = "/tmp/q2-snapify.state"
+const nativeSocket = "/tmp/q2-snapify.sock"
+const cardSocket = "/tmp/q2-snapify.browse.sock"
 
 type nativeView struct {
 	Track, Title, Artist, Album, Cover, Server, ID string
@@ -140,9 +143,6 @@ func runNative(ctx context.Context) error {
 		return err
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	if !catalogInstalled() {
-		return errors.New("Original Spotify browsing backend is missing")
-	}
 	if transport, err := caTransport("/mnt/mmc/.snapify"); err == nil {
 		snapcastHTTP = &http.Client{Transport: transport}
 	}
@@ -153,10 +153,6 @@ func runNative(ctx context.Context) error {
 	}
 	defer sock.Close()
 	defer os.Remove(nativeSocket)
-	if err := atomicWrite("/tmp/q2-librespot", []byte(strconv.Itoa(os.Getpid())+"\n")); err != nil {
-		return err
-	}
-	defer os.Remove("/tmp/q2-librespot")
 	go runCatalog(ctx)
 	commands := make(chan string, 16)
 	go func() {
@@ -176,7 +172,7 @@ func runNative(ctx context.Context) error {
 			}
 		}
 	}()
-	go q2spot.Serve(ctx, "/tmp/q2-librespot.browse.sock", func(op string, args []string) q2spot.Reply { return nativeBrowse(ctx, op, args) })
+	go q2spot.Serve(ctx, cardSocket, func(op string, args []string) q2spot.Reply { return cardRoute(ctx, op, args) })
 	var cancelAudio context.CancelFunc
 	var done <-chan error
 	var view nativeView

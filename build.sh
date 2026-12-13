@@ -4,12 +4,12 @@ cd "$(dirname "$0")"
 stage=dist/.snapify
 mkdir -p "$stage"
 CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build -trimpath -ldflags="-s -w -buildid=" -o "$stage/q2-snapify" .
-cp card/q2app card/run card/spotify-run card/install.sh card/restore.sh card/cacert.pem LICENSE NOTICE LICENSE.golang LICENSE.q2-subsonic LICENSE.qr-code-generator README.md "$stage/"
+cp card/q2app card/run card/icon.png card/icon-40.png card/cacert.pem LICENSE NOTICE LICENSE.golang LICENSE.q2-subsonic LICENSE.qr-code-generator README.md "$stage/"
 mkdir -p "$stage/docs"
 cp docs/*.md "$stage/docs/"
 cp -f "$(go list -m -f '{{.Dir}}' golang.org/x/image)/LICENSE" "$stage/LICENSE.x-image"
 cp -f "$(go list -m -f '{{.Dir}}' github.com/coder/websocket)/LICENSE.txt" "$stage/LICENSE.websocket"
-chmod 755 "$stage/q2-snapify" "$stage/run" "$stage/spotify-run" "$stage/install.sh" "$stage/restore.sh"
+chmod 755 "$stage/q2-snapify" "$stage/run"
 python3 - <<'PY'
 from pathlib import Path
 import struct
@@ -25,7 +25,7 @@ flags, = struct.unpack_from("<I", data, 36)
 struct.pack_into("<I", data, 36, flags | 0x400)
 binary.write_bytes(data)
 with ZipFile(root / "q2-snapify.zip", "w", ZIP_DEFLATED) as archive:
-    names = ["q2app", "run", "spotify-run", "install.sh", "restore.sh", "q2-snapify", "cacert.pem", "LICENSE", "NOTICE", "LICENSE.golang", "LICENSE.q2-subsonic", "LICENSE.qr-code-generator", "LICENSE.x-image", "LICENSE.websocket", "README.md"]
+    names = ["q2app", "run", "icon.png", "icon-40.png", "q2-snapify", "cacert.pem", "LICENSE", "NOTICE", "LICENSE.golang", "LICENSE.q2-subsonic", "LICENSE.qr-code-generator", "LICENSE.x-image", "LICENSE.websocket", "README.md"]
     names += [f"docs/{p.name}" for p in sorted(Path("docs").glob("*.md"))]
     for name in names:
         path = root / ".snapify" / name

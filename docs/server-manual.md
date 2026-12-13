@@ -123,7 +123,7 @@ default). On the Q2, play a song: Playback preferences should show
 
 ## 5. Connect the Q2
 
-In **Streaming → Snapify Setup**, set **Encore WebSocket** to your Encore
+In **Snapify → Settings**, set **Encore WebSocket** to your Encore
 address (`ws://192.168.1.20:<port>` on a LAN, `wss://...` through HTTPS) and
 **Encore control token** to `proxy.token` from `config.yaml` (also under
 **Settings → Soloist**). Leave **Snapcast connection → Primary Snapcast server**
@@ -175,7 +175,7 @@ networking used about 40% of the Q2's CPU for this 2.8 Mbit/s stream, against
 about 1% on the LAN, so it costs battery. At home, a LAN address is lighter.
 
 To link a Q2 that isn't on the server's network, type the address and token in
-Snapify Setup; see [linking from another network](server-setup.md#link-from-another-network).
+Snapify → Settings; see [linking from another network](server-setup.md#link-from-another-network).
 
 ## Undo
 
