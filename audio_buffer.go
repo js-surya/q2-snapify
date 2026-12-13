@@ -23,6 +23,19 @@ type streamReport struct {
 type streamOptions struct {
 	BufferMS int
 	Report   func(streamReport)
+	// StuckAfter is how long the output may fall behind before the stream
+	// restarts. Shorter delays drop late audio and catch up instead: a restart
+	// starts a new decoder, which can itself take seconds on the Q2.
+	StuckAfter time.Duration
+}
+
+const defaultStuckAfter = 5 * time.Second
+
+func (o streamOptions) stuckAfter() time.Duration {
+	if o.StuckAfter > 0 {
+		return o.StuckAfter
+	}
+	return defaultStuckAfter
 }
 
 type queuedChunk struct {
@@ -81,11 +94,14 @@ func (q *queuedOutput) WriteAt(stamp int64, data []byte) (int, error) {
 		due = now.Add(time.Duration(q.options.BufferMS) * time.Millisecond)
 	}
 	limit := time.Duration(max(250, q.options.BufferMS)) * time.Millisecond
-	if now.Sub(due) > limit || due.Sub(now) > time.Duration(q.options.BufferMS)*time.Millisecond+2*time.Second {
+	if now.Sub(due) > q.options.stuckAfter() || due.Sub(now) > time.Duration(q.options.BufferMS)*time.Millisecond+2*time.Second {
 		return 0, errors.New("stale audio discarded; reconnecting at the live stream")
 	}
 	jitter := int((now.Sub(q.arrived) - time.Duration(stamp-q.previous)) / time.Millisecond)
 	q.previous, q.arrived = stamp, now
+	if now.Sub(due) > limit {
+		return len(data), nil // too late to play: drop it and catch up with the live stream
+	}
 	var buffer []byte
 	select {
 	case buffer = <-q.pool:
@@ -97,11 +113,15 @@ func (q *queuedOutput) WriteAt(stamp int64, data []byte) (int, error) {
 	}
 	buffer = buffer[:len(data)]
 	copy(buffer, data)
+	stuck := time.NewTimer(q.options.stuckAfter())
+	defer stuck.Stop()
 	select {
 	case q.jobs <- queuedChunk{buffer, due, max(0, jitter)}:
 		return len(data), nil
 	case <-q.ctx.Done():
 		return 0, q.failure()
+	case <-stuck.C:
+		return 0, errors.New("audio output fell behind the live stream")
 	}
 }
 
@@ -132,9 +152,11 @@ func (q *queuedOutput) run() {
 				case <-timer.C:
 				}
 			}
-			if time.Since(chunk.due) > time.Duration(max(250, q.options.BufferMS))*time.Millisecond {
+			if late := time.Since(chunk.due); late > q.options.stuckAfter() {
 				setError(errors.New("audio output fell behind the live stream"))
 				return
+			} else if late > time.Duration(max(250, q.options.BufferMS))*time.Millisecond {
+				continue // dropped: playing it now would put the output behind the stream
 			}
 			n, err := q.inner.Write(chunk.data)
 			if err == nil && n != len(chunk.data) {
