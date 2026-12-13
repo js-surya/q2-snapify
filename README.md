@@ -2,11 +2,12 @@
 
 Spotify through your own Encore server, unaltered, as a Q2 Pod card app.
 
-Snapify adds a **Snapify** row to the Q2's Streaming page. You browse Spotify
-on the Q2; Spotify's official Soloist client plays on your own
-[Encore](https://github.com/applied-chaos/encore) server, and the audio reaches
-the Q2 sample for sample. The Q2's Now Playing, buttons and scrubbing work as
-for any card app.
+Snapify is a card app for the Shanling Q2 running Q2 Pod. Browse Spotify on
+the Q2 and play it through your own
+[Encore](https://github.com/applied-chaos/encore) server: Spotify's official
+Soloist client plays there, and the audio reaches the Q2 sample for sample.
+Open it from **Streaming → Snapify**. Now Playing, the buttons and scrubbing
+work as for any other card app.
 
 **Spotify Premium is required.** Snapify does not implement a bypass of
 Spotify's PlayPlay DRM: Soloist handles playback and decryption, and Snapify
