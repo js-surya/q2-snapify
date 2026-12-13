@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## q2-v0.3 — 2026-12-13
 
 - Settings shows the installed **Version**, and the diagnostics report
   includes it.
