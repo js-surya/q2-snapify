@@ -65,7 +65,8 @@ or librespot. You use your own server and account.
 
 ## What works
 
-- Browsing, search, artwork, track information and the queue.
+- Browsing, search, artwork, track information and the queue, with an icon
+  for each of the menu's rows.
 - The Q2's Now Playing for Snapify's track, with Play/Pause, Next, Previous,
   the side buttons and scrubbing.
 - Playback outside Snapify's page and with the screen locked.

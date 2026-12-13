@@ -45,7 +45,7 @@ func cardBrowse(op string, raw []string, inner func(string, []string) q2spot.Rep
 	}
 	switch op {
 	case "menu":
-		rows := []q2spot.Row{cardItem("search", "", "", "Search", ""), cardItem("nowplaying", "", "", "Now Playing", "")}
+		rows := []q2spot.Row{cardItem("search", "", "", "Search", ""), cardItem("nowplaying", "nowplaying", "", "Now Playing", "")}
 		for _, m := range cardMenu {
 			rows = append(rows, cardItem("list", m[0], "", m[1], ""))
 		}
@@ -171,5 +171,9 @@ func cardRoute(ctx context.Context, op string, args []string) q2spot.Reply {
 		return r
 	}
 	browse := func(op string, args []string) q2spot.Reply { return nativeBrowse(ctx, op, args) }
-	return routeCard(op, args, setup, browse, firmwareCaps("nowplaying"), catalogInstalled())
+	r := routeCard(op, args, setup, browse, firmwareCaps("nowplaying"), catalogInstalled())
+	if op == "menu" && r.Status == "ok" {
+		placeMenuIcons(artDir, r.Rows)
+	}
+	return r
 }
