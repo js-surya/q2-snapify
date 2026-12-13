@@ -15,7 +15,7 @@ proxy? See [manual setup](server-manual.md).
 You need:
 
 - **A 64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5
-  (arm64 or amd64). macOS and Windows can't run Encore.
+  (arm64 or amd64). On a Mac or Windows PC, see [Mac or Windows](#mac-or-windows).
 - **Docker**, with Docker Compose v2. See [Install Docker](#install-docker).
 - **Spotify Premium** and your own **Soloist API key**
   ([how to get one](../README.md#get-a-soloist-api-key)).
@@ -44,6 +44,30 @@ commands and may ask your password once.
 
 If Docker is missing, the setup script shows the install command and stops
 without changing anything.
+
+### Mac or Windows
+
+Encore runs on Linux only, and Docker on a Mac or Windows PC isn't enough. Docker
+Desktop runs containers inside a hidden virtual machine, so your phone's
+Spotify can't discover Encore on your network to pair with it.
+[Encore's FAQ](https://github.com/applied-chaos/encore#faqs) says the same.
+
+What works instead is a **Linux virtual machine with bridged networking**:
+
+1. Install a VM app: UTM, Parallels or VirtualBox on a Mac, Hyper-V on Windows.
+2. Create a 64-bit Linux VM, such as Ubuntu Server or Debian.
+3. Set its network to **bridged** (in Hyper-V: an external virtual switch), so
+   the VM gets its own address on your Wi-Fi. NAT or "shared" networking
+   won't work: Spotify can't find Encore behind it.
+4. Inside the VM, [install Docker](#install-docker) and run the script as
+   below.
+
+The computer has to stay awake whenever you listen: turn off sleep, or use a
+Raspberry Pi, which is made for this. Some Wi-Fi networks block the discovery
+traffic of bridged VMs; if pairing never finishes, try a wired connection.
+
+This route is expected to work but hasn't been tested end to end. Windows 11's
+WSL2 in mirrored networking mode may also work; it's untested too.
 
 ## Run the script
 
@@ -176,6 +200,7 @@ script doesn't change it.
 
 | Symptom | What to do |
 |---|---|
+| "Encore runs on Linux only" | You're on a Mac or Windows: see [Mac or Windows](#mac-or-windows) |
 | "Docker isn't installed" | [Install Docker](#install-docker), then run the script again |
 | "Docker isn't running" | `sudo systemctl start docker` |
 | "Port 80 is already in use" | Something else, often Pi-hole, uses port 80. Free it, or set Encore up on another port: [manual setup](server-manual.md) |

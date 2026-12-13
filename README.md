@@ -23,7 +23,7 @@ running Encore.
 | **Q2** | A Shanling Q2 on **Q2 Pod 2.0.2** or later, with wired headphones, Bluetooth headphones or a USB DAC |
 | **Spotify app** | The **Spotify** card app from the Q2's App Store, signed in once. Snapify browses with it |
 | **Spotify account** | **Spotify Premium**, and your own **Soloist API key** ([how to get one](#get-a-soloist-api-key)) |
-| **Server** | A **64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5, with **Docker** ([install it](#2-on-the-server-install-docker)). macOS and Windows can't run Encore |
+| **Server** | A **64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5, with **Docker** ([install it](#2-on-the-server-install-docker)). On a Mac or Windows PC, use a [Linux VM](docs/server-setup.md#mac-or-windows) |
 | **Recommended** | **Q2 Vault** from the App Store, which seals the Encore token |
 
 You don't need Encore yet: the setup script installs it if it isn't there.

@@ -50,7 +50,7 @@ wait_for() { # wait_for "what" seconds command...
 
 DOCKER=(docker)
 find_docker() {
-	[ "$(uname -s)" = Linux ] || die "Run this on the Linux machine that runs (or will run) Encore. Encore needs Linux: macOS and Windows Docker can't give it the audio devices and host networking it uses."
+	[ "$(uname -s)" = Linux ] || die "Encore runs on Linux only. On macOS and Windows, Docker runs in a hidden VM, and Spotify can't find Encore on your network to pair. Run this in a Linux VM with bridged networking instead: https://github.com/js-surya/q2-snapify/blob/main/docs/server-setup.md#mac-or-windows"
 	command -v curl >/dev/null || die "curl is needed. Install it (on Debian or Raspberry Pi OS: sudo apt install curl), then run this again."
 	command -v docker >/dev/null || {
 		say "Docker isn't installed. Install it with Docker's own script, then run this again:"
