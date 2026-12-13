@@ -1,14 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Settings shows **Not set** for the Encore control token when none is saved,
-  instead of "Stored in Vault".
-- Removed code left from earlier designs that no screen reached any more: the
-  Spotify Web API sign-in and pages, the Local Spotify backend and its
-  automatic fallback, and the second 16-bit server. Old settings for them are
-  ignored.
-
 ## q2-v0.2 — 2026-12-13
 
 For Q2 Pod 2.0.2 and later, where Spotify is a card app.
@@ -28,6 +19,12 @@ For Q2 Pod 2.0.2 and later, where Spotify is a card app.
 - The Encore token is sealed in Q2 Vault, or kept on the card until Vault is
   installed and then moved in.
 - Icons on the menu, Bluetooth and USB output, phone setup with a QR code.
+- Settings shows **Not set** for the Encore control token when none is saved,
+  instead of "Stored in Vault".
+- Removed code left from earlier designs that no screen reached any more: the
+  Spotify Web API sign-in and pages, the Local Spotify backend and its
+  automatic fallback, and the second 16-bit server. Old settings for them are
+  ignored.
 
 ## q2-v0.1 — 2026-11-30
 
