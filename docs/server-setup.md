@@ -82,6 +82,12 @@ bash snapify-server.sh
 
 The third line checks the download: it must say `snapify-server.sh: OK`.
 
+Or in one line, without that check:
+
+```sh
+bash <(curl -fsSL https://github.com/js-surya/q2-snapify/releases/latest/download/snapify-server.sh)
+```
+
 Running a script on your server is your decision: read it first if you can.
 
 ## The six steps
@@ -127,6 +133,13 @@ bash snapify-server.sh           # run again: safe, it skips what's done
 bash snapify-server.sh --link    # link the Q2 again, or another Q2
 bash snapify-server.sh --undo    # put back everything the script changed
 ```
+
+Without the file, add the option to the one line, such as
+`bash <(curl -fsSL https://github.com/js-surya/q2-snapify/releases/latest/download/snapify-server.sh) --undo`.
+
+`--undo` leaves Encore itself installed. To remove an Encore the script
+installed, with its settings, Soloist key and Spotify pairing (this can't be
+undone): `cd ~/encore && docker compose down -v && cd ~ && rm -rf ~/encore`.
 
 Run it again after an Encore update if the Q2 goes silent.
 

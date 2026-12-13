@@ -11,6 +11,12 @@
 set -Eeuo pipefail # -E: the ERR trap that restarts a stopped Encore reaches into functions
 
 ENCORE_IMAGE=ghcr.io/applied-chaos/encore:latest
+# How to run this script again, for its messages: run as a file, that file;
+# run straight from the download (bash <(curl …)), the same one line.
+case $0 in
+/dev/fd/* | /proc/*) ME="bash <(curl -fsSL https://github.com/js-surya/q2-snapify/releases/latest/download/snapify-server.sh)" ;;
+*) ME="bash $0" ;;
+esac
 STAMP=$(date +%Y%m%d-%H%M%S)
 
 bold=$'\e[1m' dim=$'\e[2m' green=$'\e[32m' red=$'\e[31m' off=$'\e[0m'
@@ -267,7 +273,7 @@ link_q2() {
 		-e Q2 -e PIN -e ADDR; then
 		ok "Q2 linked. Its Spotify app now plays from this server."
 	else
-		bad "The Q2 wasn't linked. Run: bash $0 --link"
+		bad "The Q2 wasn't linked. Run: $ME --link"
 		return 1
 	fi
 }
@@ -377,11 +383,11 @@ main() {
 	say "  • Spotify's loudness normalization off (after pairing)"
 	say "  • Spotify's volume held at 100%: the Q2 sets it, and you change volume on the Q2"
 	say "${dim}Anyone on your home network can listen to Encore's stream. Never forward port $PORT to the internet.$off"
-	say "${dim}Your current settings are backed up. Undo any time: bash $0 --undo$off"
+	say "${dim}Your current settings are backed up. Undo any time: $ME --undo$off"
 	[ -w "$DIR" ] || die "Can't write to $DIR (it may belong to root). Run: sudo chown -R $(id -un) $DIR, then run this again. Nothing changed."
 	mkdir -p "$DIR/.snapify"
 	# From here Encore is stopped: whatever happens (an error, Ctrl-C), start it again.
-	trap 'compose up -d >/dev/null 2>&1; die "Stopped. Encore was started again. Undo any changes: bash $0 --undo"' ERR INT TERM
+	trap 'compose up -d >/dev/null 2>&1; die "Stopped. Encore was started again. Undo any changes: $ME --undo"' ERR INT TERM
 	compose stop >/dev/null 2>&1
 	# One backup, from before the first setup: running this again keeps it.
 	if [ ! -s "$DIR/.snapify/config.before" ]; then
@@ -402,8 +408,8 @@ main() {
 	unset SOLOIST_KEY
 	write_override
 	trap - ERR INT TERM
-	compose up -d >/dev/null 2>&1 || die "Encore didn't start with the new settings. Undo: bash $0 --undo"
-	wait_for "Restarting Encore" 120 encore_up || die "Encore didn't come back. Undo: bash $0 --undo"
+	compose up -d >/dev/null 2>&1 || die "Encore didn't start with the new settings. Undo: $ME --undo"
+	wait_for "Restarting Encore" 120 encore_up || die "Encore didn't come back. Undo: $ME --undo"
 	ok "Settings applied"
 
 	step "Pair with Spotify"
@@ -457,5 +463,5 @@ case ${1:-} in
 	link_q2
 	;;
 "") main ;;
-*) die "Use: bash $0 [--link | --undo]" ;;
+*) die "Use: $ME [--link | --undo]" ;;
 esac

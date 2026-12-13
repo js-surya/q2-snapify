@@ -117,10 +117,14 @@ still shows Now Playing and controls.
 
 ## Uninstall
 
-Stop Snapify from its row, or shut down. Remove the `.snapify` folder (with a
-token kept outside Vault, `encore-token` goes with it), and its saved token
-through Vault if you no longer need it: removing the folder alone doesn't
-delete the encrypted token Vault holds. The Spotify app is unaffected.
+Stop Snapify from its row, shut down, and delete the `.snapify` folder from
+the card. Once Snapify is in the App Store and you installed it there,
+**Library → App Store → Snapify → Remove** does the same. Either way its settings, cache and a token kept outside Vault
+(`encore-token`) go with it. The encrypted token Vault holds stays: remove it
+through Vault if you no longer need it. The Spotify app is unaffected.
+
+To undo the server's changes as well, see
+[server setup](server-setup.md#later-run-again-link-undo).
 
 Earlier versions of Snapify replaced the Spotify launcher in `.spotify`. On Q2
 Pod 2.0.2 the Spotify card app moves its login out of `.spotify` and deletes

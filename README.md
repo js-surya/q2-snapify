@@ -59,6 +59,12 @@ sha256sum -c snapify-server.sh.sha256
 bash snapify-server.sh
 ```
 
+Or in one line, without checking the download first:
+
+```sh
+bash <(curl -fsSL https://github.com/js-surya/q2-snapify/releases/latest/download/snapify-server.sh)
+```
+
 The script works in six steps and shows each one:
 
 | Step | What you do |
@@ -78,8 +84,28 @@ Play a song from **Snapify** on the Q2. **Snapify → Settings → Snapcast
 connection → Playback preferences** shows `16-bit · unaltered` or
 `24-bit · unaltered` for the playing track.
 
-To undo the server changes: `bash snapify-server.sh --undo`. To remove
-Snapify from the Q2: [uninstall](docs/installation.md#uninstall).
+## Uninstall
+
+**On the server**, put back everything the script changed:
+
+```sh
+bash <(curl -fsSL https://github.com/js-surya/q2-snapify/releases/latest/download/snapify-server.sh) --undo
+```
+
+(or `bash snapify-server.sh --undo`, if you kept the file). Encore keeps
+running as it was before Snapify.
+
+If the script installed Encore for you and you want it gone too, this removes
+Encore with its settings, Soloist key and Spotify pairing, and can't be undone:
+
+```sh
+cd ~/encore && docker compose down -v && cd ~ && rm -rf ~/encore
+```
+
+**On the Q2:** delete the `.snapify` folder from the card, or, once Snapify is
+in the App Store and you installed it there, **Library → App Store → Snapify →
+Remove**. See [uninstall](docs/installation.md#uninstall)
+for the token Vault keeps.
 
 ## Get a Soloist API key
 

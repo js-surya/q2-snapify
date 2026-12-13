@@ -51,4 +51,10 @@ encnode() { printf '0.0.0.0:80'; }
 LOCAL_ONLY=0; encore_port
 NAME="0.0.0.0 listen suggests the LAN"; t bash -c "[ $LOCAL_ONLY = 0 ] && [ $PORT = 80 ]"
 
+# Run from the download (bash <(curl …)), the messages give that one line, not /dev/fd/63.
+NAME="messages name the one-line command when run from a pipe"
+t bash -c 'out=$(bash <(cat "$0") --bogus 2>&1); [[ $out == *"bash <(curl -fsSL https://"*"snapify-server.sh) [--link | --undo]"* ]]' "$here/server/encore/snapify-server.sh"
+NAME="messages name the file when run as one"
+t bash -c 'out=$(bash "$0" --bogus 2>&1); [[ $out == *"bash $0 [--link | --undo]"* ]]' "$here/server/encore/snapify-server.sh"
+
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
