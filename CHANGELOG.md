@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## q2-v0.2 — 2026-12-13
 
 For Q2 Pod 2.0.2 and later, where Spotify is a card app.
 

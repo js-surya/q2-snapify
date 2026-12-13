@@ -21,11 +21,11 @@ or Tailscale? See [manual setup](server-manual.md).
 
 ## Run the script
 
-The script is a release asset. Download it with its checksum, check it, then
-run it. Replace `vX.Y` with the release you're installing:
+The script is a release asset. Download it from the latest release with its
+checksum, check it, then run it:
 
 ```sh
-base=https://github.com/js-surya/q2-snapify/releases/download/vX.Y
+base=https://github.com/js-surya/q2-snapify/releases/latest/download
 curl -fsSLO "$base/snapify-server.sh" -fsSLO "$base/snapify-server.sh.sha256"
 sha256sum -c snapify-server.sh.sha256
 bash snapify-server.sh
