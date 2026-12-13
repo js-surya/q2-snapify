@@ -99,8 +99,10 @@ the Q2 directly. If the server and Q2 are on different networks:
 
 - Type the address and token on the Q2 in **Snapify → Settings**
   (Encore WebSocket, then Encore control token), or
-- Copy the script to a computer on the Q2's Wi-Fi that has Docker and run
-  `--link` there. It needs the Encore address and the control token.
+- On a phone on the Q2's Wi-Fi, open **Snapify → Settings → Set up from your
+  phone**, scan the code and type the address and token in the form.
+
+`--link` runs on the Encore server only: it reads the token from Encore there.
 
 The control token is `proxy.token` in Encore's `config.yaml`, also shown under
 **Settings → Soloist** in Encore's console. It is not the console password or

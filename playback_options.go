@@ -1,9 +1,6 @@
 package main
 
 func (s settings) activeServer() string {
-	if s.Stream16 && s.Server16 != "" {
-		return s.Server16
-	}
 	if s.Server != "" {
 		return s.Server
 	}

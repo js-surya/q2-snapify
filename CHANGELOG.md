@@ -2,21 +2,23 @@
 
 ## Unreleased
 
-- Bluetooth audio through Q2's existing q2video sink, with firmware volume handling.
-- Single-instance adapter startup and consistent card-app ownership; wait for
-  the catalog helper before serving the initial Spotify browse request.
-- Activate Soloist before Play when another Connect device owns playback.
-- Configurable 150/350/800 ms buffering, bounded reusable packet storage,
-  stale-audio reconnect, estimated position compensation and manual sync offset.
-- Optional 16-bit output and -3/-6 dB headroom; unchanged defaults preserve
-  wired source samples. Same-format codec headers keep the PCM sink open.
-- In-place Local/Encore switching, optional local fallback and verified
-  playlist-context transfer with an explicit selected-track fallback message.
-- One-use QR setup form, checksummed backup recovery and redacted diagnostics.
-- Persistent resized artwork cache, capped at 50 MiB/2,000 images.
-- Optional separate 44.1 kHz/16-bit server endpoint on port 1706.
+For Q2 Pod 2.0.2 and later, where Spotify is a card app.
 
-See `docs/userspace-improvements.md` for validation and remaining limits.
+- Snapify is its own **Snapify** card app on Streaming, with the firmware's
+  Now Playing, buttons and scrubbing. It no longer replaces Spotify's
+  launcher: the installer, restore script and Spotify backup are gone.
+- Browsing uses the Spotify card app's librespot, read-only, with a copy of
+  its login. Downloads, offline and local playback stay the Spotify app's.
+- Lossless audio: 44.1 kHz 32-bit PCM over Encore's `/stream` (or Snapcast),
+  Spotify's volume held at 100%, and a per-track "16-bit · unaltered" /
+  "24-bit · unaltered" check that ignores the fade at track changes. The
+  headphone jack plays at 24-bit.
+- `snapify-server.sh`: one command sets up a new or existing Encore on its
+  stock image, pairs Spotify, checks the result and links the Q2 with a PIN;
+  `--undo` puts everything back. Replaces the patched-server recipe.
+- The Encore token is sealed in Q2 Vault, or kept on the card until Vault is
+  installed and then moved in.
+- Icons on the menu, Bluetooth and USB output, phone setup with a QR code.
 
 ## q2-v0.1 — 2026-11-30
 

@@ -15,8 +15,22 @@ Spotify's PlayPlay DRM: Soloist handles playback and decryption, and Snapify
 receives the resulting audio. Snapify is not affiliated with or endorsed by
 Spotify.
 
-**Development branch**, for Q2 Pod 2.0.2 and later. Physical testing uses a
-Shanling Q2 and a Raspberry Pi 5 running Encore.
+For Q2 Pod 2.0.2 and later. Tested on a Shanling Q2 with a Raspberry Pi 5
+running Encore.
+
+## What you need
+
+- A Shanling Q2 on **Q2 Pod 2.0.2** or later.
+- The **Spotify** card app from the Q2's App Store, signed in once. Snapify
+  browses with it.
+- **Spotify Premium** and your own **Soloist API key**
+  ([how to get one](#get-a-soloist-api-key)).
+- A **64-bit Linux machine** that is always on, such as a Raspberry Pi 4 or 5,
+  with Docker. It runs [Encore](https://github.com/applied-chaos/encore); the
+  setup script installs Encore if it isn't there. macOS and Windows can't run
+  Encore.
+- Recommended: **Q2 Vault** from the App Store, which seals the Encore token.
+- Wired headphones, Bluetooth headphones or a USB DAC.
 
 ## Download and setup
 
@@ -56,6 +70,25 @@ Spotify's [Soloist guide](https://developer.spotify.com/documentation/soloist).
 
 The Soloist key isn't the Encore control token the Q2 uses: the setup script
 sends that token to the Q2 for you.
+
+## Security
+
+- **Keep Encore on your home network or Tailscale.** Anyone who can reach
+  Encore's address can listen to its audio at `/stream`, which needs no token.
+  Never forward Encore's port to the internet; for listening away from home,
+  use Tailscale (see [manual setup](docs/server-manual.md)).
+- The Encore **control token** lets anyone with it play, pause and skip.
+  Snapify seals it in Q2 Vault; without Vault it is a plain file on the card,
+  `.snapify/encore-token`, until Vault is installed. Linking the Q2 sends the
+  token over your Wi-Fi unencrypted, once, guarded by a six-digit PIN that
+  expires after five minutes.
+- Your **Soloist API key** stays on the server, in Encore's `config.yaml`.
+  The setup script never prints it or puts it on a command line.
+- The script backs up what it changes; `--undo` restores it and deletes the
+  backups, which hold the key and token.
+
+See [installation](docs/installation.md#uninstall) to uninstall, and its
+[troubleshooting](docs/installation.md#troubleshooting) table.
 
 Prefer your own Compose files, a reverse proxy or Tailscale? See
 [manual setup](docs/server-manual.md). Audio travels as 44.1 kHz, 32-bit PCM
@@ -105,11 +138,12 @@ Use Go 1.25 or newer, Python 3 and a POSIX shell:
 ```sh
 go test -race ./...
 go vet ./...
+bash tests/server-script.sh
 ./build.sh
 ```
 
-Outputs are `dist/q2-snapify.zip`, and `dist/snapify-server.sh` with its
-`dist/snapify-server.sh.sha256` for the release.
+Outputs are `dist/q2-snapify.zip`, `dist/snapify-server.sh` with its
+`dist/snapify-server.sh.sha256`, and `dist/SHA256SUMS` for both, for the release.
 Packaging uses explicit file lists. Runtime settings and saved sessions are excluded. The MIPS build includes the Q2 NaN2008 ELF flag.
 
 ## Project scope

@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 stage=dist/.snapify
+rm -rf "$stage"
 mkdir -p "$stage"
 CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build -trimpath -ldflags="-s -w -buildid=" -o "$stage/q2-snapify" .
 cp card/q2app card/run card/icon.png card/icon-40.png card/cacert.pem LICENSE NOTICE LICENSE.golang LICENSE.q2-subsonic LICENSE.qr-code-generator README.md "$stage/"
@@ -39,4 +40,6 @@ server = Path("server/encore/snapify-server.sh").read_bytes()
 (root / "snapify-server.sh").chmod(0o755)
 import hashlib
 (root / "snapify-server.sh.sha256").write_text(f"{hashlib.sha256(server).hexdigest()}  snapify-server.sh\n")
+sums = "".join(f"{hashlib.sha256((root / n).read_bytes()).hexdigest()}  {n}\n" for n in ("q2-snapify.zip", "snapify-server.sh"))
+(root / "SHA256SUMS").write_text(sums)
 PY

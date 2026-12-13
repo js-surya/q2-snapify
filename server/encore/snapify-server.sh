@@ -8,7 +8,7 @@
 # It runs everything it needs inside Encore's own image: no other tools to install.
 # Secrets (the Soloist key, the console password, the control token) never go on
 # a command line, and are never printed.
-set -euo pipefail
+set -Eeuo pipefail # -E: the ERR trap that restarts a stopped Encore reaches into functions
 
 ENCORE_IMAGE=ghcr.io/applied-chaos/encore:latest
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -35,13 +35,13 @@ ask_secret() {
 	printf -v "$1" '%s' "$reply"
 }
 wait_for() { # wait_for "what" seconds command...
-	local what=$1 limit=$2 spin='|/-\' i=0
+	local what=$1 end=$((SECONDS + $2)) spin='|/-\' i=0
 	shift 2
 	until "$@" >/dev/null 2>&1; do
 		i=$((i + 1))
-		[ $((i / 2)) -lt "$limit" ] || { printf '\r%*s\r' 70 ''; return 1; }
+		[ "$SECONDS" -lt "$end" ] || { printf '\r%*s\r' 70 ''; return 1; }
 		printf '\r  %s %s' "${spin:i%4:1}" "$what"
-		sleep 0.5
+		sleep 1
 	done
 	printf '\r%*s\r' 70 ''
 }
@@ -50,6 +50,8 @@ wait_for() { # wait_for "what" seconds command...
 
 DOCKER=(docker)
 find_docker() {
+	[ "$(uname -s)" = Linux ] || die "Run this on the Linux machine that runs (or will run) Encore. Encore needs Linux: macOS and Windows Docker can't give it the audio devices and host networking it uses."
+	command -v curl >/dev/null || die "curl is needed. Install it (on Debian or Raspberry Pi OS: sudo apt install curl), then run this again."
 	command -v docker >/dev/null || {
 		say "Docker isn't installed. Install it with Docker's own script, then run this again:"
 		say "  curl -fsSL https://get.docker.com | sh"
@@ -80,7 +82,10 @@ const P="/config/config.yaml",d=Y.parseDocument(fs.readFileSync(P,"utf8"));const
 DIR= SERVICE= CFGDIR= DATAVOL= IMAGE= BASEFILES= ALLFILES= PORT=
 find_encore() {
 	local id
-	id=$("${DOCKER[@]}" ps -aq --filter label=com.docker.compose.service=encore | head -1)
+	# A running Encore first; then a stopped one, which is started below.
+	id=$("${DOCKER[@]}" ps -q --filter label=com.docker.compose.service=encore | head -1)
+	[ -n "$id" ] || id=$("${DOCKER[@]}" ps -q --filter ancestor=$ENCORE_IMAGE | head -1)
+	[ -n "$id" ] || id=$("${DOCKER[@]}" ps -aq --filter label=com.docker.compose.service=encore | head -1)
 	[ -n "$id" ] || id=$("${DOCKER[@]}" ps -aq --filter ancestor=$ENCORE_IMAGE | head -1)
 	[ -n "$id" ] || return 1
 	local f='{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}|{{.Config.Image}}'
@@ -92,11 +97,23 @@ find_encore() {
 	# The Compose files Encore runs with now, and the user's own without Snapify's.
 	ALLFILES=$(printf '%s' "$BASEFILES" | tr ',' '\n' | xargs -n1 basename | paste -sd: -)
 	BASEFILES=$(printf '%s' "$ALLFILES" | tr ':' '\n' | grep -vx 'compose.snapify.yaml' | paste -sd: -)
+	if [ -z "$(running_id)" ]; then
+		say "Encore is stopped. Starting it."
+		compose up -d >/dev/null 2>&1 || die "Encore didn't start. See: cd $DIR && docker compose logs"
+		wait_for "Starting Encore" 120 running_id || die "Encore didn't start. See: cd $DIR && docker compose logs"
+	fi
 }
 
 fresh_install() {
 	DIR=$HOME/encore
-	say "No Encore server found. Installing it in $DIR, as in Encore's guide."
+	say "No Encore server found on this machine."
+	say "If Encore runs here under another name, stop now (Ctrl-C) and see the manual setup guide."
+	local yes
+	ask yes "Install Encore in $DIR, as in Encore's guide? (y/n)" "y"
+	case $yes in [yY]*) ;; *) die "Nothing changed." ;; esac
+	if (exec 9<>/dev/tcp/127.0.0.1/80) 2>/dev/null; then
+		die "Port 80 is already in use here (Pi-hole or a web server?). Encore's own guide uses port 80: free it, or install Encore on another port by hand (see the manual setup guide)."
+	fi
 	mkdir -p "$DIR"
 	[ ! -e "$DIR/docker-compose.yml" ] || die "$DIR/docker-compose.yml exists but isn't running. Start it with 'docker compose up -d' there, then run this again."
 	cat >"$DIR/docker-compose.yml" <<'EOF'
@@ -124,7 +141,6 @@ volumes:
 EOF
 	(cd "$DIR" && "${DOCKER[@]}" compose up -d) || die "Encore didn't start."
 	wait_for "Starting Encore (the first start downloads Soloist)" 300 find_encore || die "Encore didn't start. See: cd $DIR && docker compose logs"
-	FRESH=1
 }
 
 encore_port() {
@@ -135,6 +151,8 @@ encore_port() {
 }
 running_id() { "${DOCKER[@]}" ps -q --filter label=com.docker.compose.service="$SERVICE" --filter label=com.docker.compose.project.working_dir="$DIR" | head -1; }
 encore_up() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$PORT/")" != 000 ]; }
+# Snapify's steps run Node in Encore's image: check it has what they use.
+image_works() { encnode 'require("/app/node_modules/yaml");process.exit(typeof fetch=="function"&&typeof WebSocket=="function"?0:1)' >/dev/null 2>&1; }
 config_ready() { encnode "$JS_HEAD"'process.exit(g("proxy.token")?0:1)'; }
 compose() { (cd "$DIR" && "${DOCKER[@]}" compose "$@"); }
 
@@ -179,8 +197,10 @@ services:
       - ./snapify/soloist-sink.conf:/etc/pipewire/pipewire.conf.d/10-soloist-sink.conf:ro
 EOF
 	# Encore's own update steps (docker compose pull && up -d) keep this file.
-	[ -e "$DIR/.env" ] && [ ! -e "$DIR/.snapify/env.before" ] && cp -p "$DIR/.env" "$DIR/.snapify/env.before"
-	[ -e "$DIR/.env" ] || : >"$DIR/.snapify/env.none"
+	# The user's own .env, once: a later run finds Snapify's, and keeps the first answer.
+	if [ ! -e "$DIR/.snapify/env.before" ] && [ ! -e "$DIR/.snapify/env.none" ]; then
+		if [ -e "$DIR/.env" ]; then cp -p "$DIR/.env" "$DIR/.snapify/env.before"; else : >"$DIR/.snapify/env.none"; fi
+	fi
 	{ grep -v '^COMPOSE_FILE=' "$DIR/.env" 2>/dev/null || true; echo "COMPOSE_FILE=$BASEFILES:compose.snapify.yaml"; } >"$DIR/.env.new"
 	mv "$DIR/.env.new" "$DIR/.env"
 }
@@ -249,7 +269,7 @@ stream_answers() {
 		-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: c25hcGlmeS1jaGVjay0xMg==' "http://127.0.0.1:$PORT/stream" || true)
 	[ "$code" = 101 ]
 }
-clock_441() { "${DOCKER[@]}" exec "$(running_id)" sh -c 'pw-metadata -n settings 2>/dev/null | grep -q "clock.rate.*44100"'; }
+clock_441() { "${DOCKER[@]}" exec "$(running_id)" sh -c 'timeout 3 pw-metadata -n settings 2>/dev/null | grep -q "clock.rate.*44100"'; }
 pcm_32() { "${DOCKER[@]}" exec "$(running_id)" sh -c 'grep -q "sampleformat=44100:32:2&codec=pcm" /etc/snapserver.conf'; }
 token_works() {
 	encnode "$JS_HEAD"'const ws=new WebSocket("ws://127.0.0.1:'"$PORT"'/",{headers:{Authorization:"Bearer "+g("proxy.token")}});
@@ -262,12 +282,17 @@ undo() {
 	find_docker
 	find_encore || die "No Encore server found."
 	local b
-	b=$(encnode 'const fs=require("fs");process.stdout.write(fs.readdirSync("/config").filter(f=>f.startsWith("config.yaml.snapify-")).sort()[0]||"")')
+	b=$(cat "$DIR/.snapify/config.before" 2>/dev/null || true)
+	# Set up by an earlier version, which kept no record: its first backup is from before Snapify.
+	[ -n "$b" ] || b=$(encnode 'const fs=require("fs");process.stdout.write(fs.readdirSync("/config").filter(f=>f.startsWith("config.yaml.snapify-")).sort()[0]||"")')
+	[[ -z $b || $b =~ ^config\.yaml\.snapify-[0-9-]+$ ]] || die "Snapify's backup record is damaged: $DIR/.snapify/config.before"
 	compose stop
 	if [ -n "$b" ]; then
 		encnode 'require("fs").copyFileSync("/config/'"$b"'","/config/config.yaml")'
-		say "Restored config.yaml from $b"
+		say "Restored config.yaml from before Snapify's setup"
 	fi
+	# The backups hold the Soloist key and the control token: don't leave them behind.
+	encnode 'const fs=require("fs");for(const f of fs.readdirSync("/config"))if(f.startsWith("config.yaml.snapify-"))fs.unlinkSync("/config/"+f)'
 	"${DOCKER[@]}" run --rm -v "$DATAVOL:/data" --entrypoint sh "$IMAGE" -c \
 		'for p in /data/settings/Users/*-user/prefs.snapify-before; do [ -e "$p" ] && mv "$p" "${p%.snapify-before}" && echo "  Restored Spotify preferences"; done; true'
 	rm -rf "$DIR/snapify"
@@ -285,7 +310,7 @@ undo() {
 	local args=() f
 	IFS=: read -ra list <<<"$files"
 	for f in "${list[@]}"; do args+=(-f "$f"); done
-	compose "${args[@]}" up -d
+	compose ${args[@]+"${args[@]}"} up -d
 	ok "Encore is back to how it was. On the Q2, Snapify → Settings can clear the Encore address."
 }
 
@@ -299,6 +324,7 @@ main() {
 	find_docker
 	FRESH=0
 	if find_encore; then ok "Found Encore in $DIR"; else fresh_install; fi
+	image_works || die "This Encore image isn't one Snapify's setup knows (it needs Node with fetch and WebSocket, and Encore's YAML library). Update Encore (docker compose pull && docker compose up -d in $DIR), or use the manual setup guide."
 	encore_port
 	wait_for "Waiting for Encore" 120 config_ready || die "Encore didn't finish starting. See: cd $DIR && docker compose logs"
 
@@ -339,14 +365,30 @@ main() {
 	say "  • Spotify's volume held at 100%: the Q2 sets it, and you change volume on the Q2"
 	say "${dim}Anyone on your home network can listen to Encore's stream. Never forward port $PORT to the internet.$off"
 	say "${dim}Your current settings are backed up. Undo any time: bash $0 --undo$off"
+	[ -w "$DIR" ] || die "Can't write to $DIR (it may belong to root). Run: sudo chown -R $(id -un) $DIR, then run this again. Nothing changed."
+	mkdir -p "$DIR/.snapify"
+	# From here Encore is stopped: whatever happens (an error, Ctrl-C), start it again.
+	trap 'compose up -d >/dev/null 2>&1; die "Stopped. Encore was started again. Undo any changes: bash $0 --undo"' ERR INT TERM
 	compose stop >/dev/null 2>&1
-	encnode 'const fs=require("fs");fs.copyFileSync("/config/config.yaml","/config/config.yaml.snapify-'"$STAMP"'")'
+	# One backup, from before the first setup: running this again keeps it.
+	if [ ! -s "$DIR/.snapify/config.before" ]; then
+		# An earlier version's backup, if any, is the one from before Snapify.
+		local first
+		first=$(encnode 'const fs=require("fs");process.stdout.write(fs.readdirSync("/config").filter(f=>f.startsWith("config.yaml.snapify-")).sort()[0]||"")')
+		if [ -z "$first" ]; then
+			first=config.yaml.snapify-$STAMP
+			encnode 'const fs=require("fs");fs.copyFileSync("/config/config.yaml","/config/'"$first"'")'
+		fi
+		printf '%s\n' "$first" >"$DIR/.snapify/config.before"
+	fi
 	SOLOIST_KEY=$SOLOIST_KEY DEVICE_NAME=$(hostname) encnode "$JS_HEAD$JS_CONFIG" -e SOLOIST_KEY -e DEVICE_NAME || {
+		trap - ERR INT TERM
 		compose up -d >/dev/null 2>&1
 		exit 1
 	}
 	unset SOLOIST_KEY
 	write_override
+	trap - ERR INT TERM
 	compose up -d >/dev/null 2>&1 || die "Encore didn't start with the new settings. Undo: bash $0 --undo"
 	wait_for "Restarting Encore" 120 encore_up || die "Encore didn't come back. Undo: bash $0 --undo"
 	ok "Settings applied"
@@ -365,8 +407,10 @@ main() {
 	if normalization_off; then
 		ok "Loudness normalization already off"
 	else
+		trap 'compose up -d >/dev/null 2>&1; die "Stopped. Encore was started again."' ERR INT TERM
 		compose stop >/dev/null 2>&1
 		set_normalization_off
+		trap - ERR INT TERM
 		compose up -d >/dev/null 2>&1
 		wait_for "Restarting Encore" 120 encore_up || true
 		ok "Loudness normalization off"
@@ -387,6 +431,9 @@ main() {
 	printf '\n%sDone.%s Play a song on the Q2. Snapify → Settings → Playback preferences shows\n' "$bold" "$off"
 	printf '"16-bit · unaltered" or "24-bit · unaltered" for the track that is playing.\n'
 }
+
+# Sourced (tests/server-script.sh): define the functions, run nothing.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 case ${1:-} in
 --undo) undo ;;

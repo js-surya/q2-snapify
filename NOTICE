@@ -18,11 +18,12 @@ see its embedded attribution and https://curl.se/docs/caextract.html.
 Snapify is an independent card app for Q2 Pod (https://github.com/DiamondBond/q2-pod).
 It is not affiliated with Spotify, Shanling, Encore, or the Snapcast project.
 
-The optional server recipe downloads and builds Snapcast 0.35.0 (GPL-3.0-or-later)
-from a pinned upstream source archive, then applies the included one-line patch.
-Snapcast is separate from the MIT-licensed Snapify card binary. The recipe and
-source links are included; the releases do not distribute Soloist or an Encore image.
-Users supply their own Encore/Soloist installation, Spotify account and API key.
+The server script (snapify-server.sh, MIT) configures the user's own Encore
+(https://github.com/applied-chaos/encore) on Encore's stock image, which it
+pulls from Encore's registry and does not modify or redistribute. Encore,
+Soloist and Snapcast (GPL-3.0-or-later) keep their own licences; Snapify
+releases include none of them. Users supply their own Encore installation,
+Spotify account and Soloist API key.
 
 The original q2-librespot binary used for browsing is taken from the user's
 existing Spotify card installation. It is not bundled in Snapify releases.

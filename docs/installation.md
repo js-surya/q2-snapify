@@ -31,8 +31,8 @@ is an independent project, not endorsed by Spotify.
 
 ## 1. Install the card app
 
-Shut down the Q2 and mount its SD card. Verify the ZIP against `SHA256SUMS` from
-the release, then extract it at the card's root, so that `.snapify/q2app` and
+Shut down the Q2 and mount its SD card. Check the ZIP against `SHA256SUMS` from
+the release (`shasum -a 256 -c SHA256SUMS`), then extract it at the card's root, so that `.snapify/q2app` and
 `.snapify/q2-snapify` are directly below it. Hidden folders show in Finder with
 Command-Shift-period. When updating, extract over the existing folder: keep its
 `settings.json` and `cache`.

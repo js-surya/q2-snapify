@@ -311,11 +311,7 @@ func serve(ctx context.Context, path string) error {
 				return r
 			}
 			if s.EncoreURL != "" {
-				r := encoreBrowse(ctx, encore, s, args[0], args[1:])
-				if args[0] == "settings" {
-					r = addBackendRow(r)
-				}
-				return r
+				return encoreBrowse(ctx, encore, s, args[0], args[1:])
 			}
 			return nativeAPI(ctx, spotify, s, args[0], args[1:])
 		}
@@ -477,8 +473,7 @@ func serve(ctx context.Context, path string) error {
 			if primary == "" {
 				primary = "Blank: audio through Encore"
 			}
-			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Primary Snapcast server", Subtitle: primary, Position: s.Server},
-				{Kind: "field", URI: "server-16", Title: "16-bit server (optional)", Subtitle: s.Server16, Position: s.Server16}, info("Active stream", label)}
+			rows := []q2spot.Row{{Kind: "field", URI: "server", Title: "Snapcast server", Subtitle: primary, Position: s.Server}, info("Active stream", label)}
 			rows = append(rows, list("audio-options", "Playback preferences", "", ""))
 			if s.activeServer() != "" {
 				rows = append(rows, action("test", "Test connection", ""))
@@ -490,12 +485,8 @@ func serve(ctx context.Context, path string) error {
 			if p.OutputBits == 16 {
 				depth = "16-bit output"
 			}
-			network := "Primary stream"
-			if s.Stream16 {
-				network = "16-bit stream"
-			}
 			rows := bitPerfectRows(p, recentDepth())
-			return reply(append(rows, info("Network stream", network), action("stream-depth", "Use primary stream", "primary"), action("stream-depth", "Use 16-bit server stream", "16"), info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
+			return reply(append(rows, info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
 				action("buffer", "Low latency · 150 ms", "150"), action("buffer", "Balanced · 350 ms", "350"), action("buffer", "High stability · 800 ms", "800"),
 				info("Wired output", depth), action("depth", "Preserve source bit depth", "0"), action("depth", "Use 16-bit output", "16"),
 				info("Headroom", fmt.Sprintf("%d dB", p.TrimDB)), action("trim", "No digital trim", "0"), action("trim", "Headroom · -3 dB", "-3"), action("trim", "Headroom · -6 dB", "-6"),
