@@ -236,6 +236,7 @@ Packaging uses explicit file lists. Runtime settings and saved sessions are excl
 ## Project scope
 
 Snapify is its own card app in `.snapify`. It reads the Spotify card app's
-librespot and a copy of its login, and changes nothing in `.librespot`,
+librespot and a copy of its login, and changes nothing in the Spotify app's
+folder (`.librespot`, or `.q2/apps/librespot` once Q2 Pod has moved it),
 upstream q2-librespot or Q2 Pod firmware. The server setup uses Encore's stock image. See [NOTICE](NOTICE) and the included
 licences for attribution. Snapify is an independent project.

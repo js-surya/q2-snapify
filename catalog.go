@@ -12,13 +12,25 @@ import (
 	"time"
 )
 
-// Snapify browses with the Spotify card app's librespot (Q2 Pod 2.0.2's .librespot), run read-only
-// as a silent helper: its own cache, a copy of the Spotify app's login, no Spotify Connect
-// discovery and no audio. Playback is Encore's.
-const (
-	spotifyApp   = "/mnt/mmc/.librespot"
-	catalogCache = "/mnt/mmc/.snapify/cache"
+// Snapify browses with the Spotify card app's librespot, run read-only as a silent helper: its own
+// cache, a copy of the Spotify app's login, no Spotify Connect discovery and no audio. Playback is
+// Encore's.
+var cardRoot = "/mnt/mmc"
 
+// spotifyDir is the Spotify card app's folder: .q2/apps/librespot once Q2 Pod has moved it there
+// (an app whose q2app says relocatable=1), else .librespot at the card's root. Looked for on each
+// use: the App Store can move the app while Snapify runs.
+func spotifyDir(card string) string {
+	moved := filepath.Join(card, ".q2", "apps", "librespot")
+	if info, err := os.Stat(filepath.Join(moved, "q2-librespot")); err == nil && info.Mode().IsRegular() {
+		return moved
+	}
+	return filepath.Join(card, ".librespot")
+}
+
+func catalogCache() string { return filepath.Join(cardRoot, ".snapify", "cache") }
+
+const (
 	catalogModePath    = "/tmp/q2-catalog.mode"
 	catalogStatePath   = "/tmp/q2-catalog.state"
 	catalogControlPath = "/tmp/q2-catalog.control.sock"
@@ -27,14 +39,15 @@ const (
 func runCatalog(ctx context.Context) {
 	const mode = "encore" // the helper only browses; Encore plays
 	for ctx.Err() == nil {
+		spotifyApp, cache := spotifyDir(cardRoot), catalogCache()
 		binary := filepath.Join(spotifyApp, "q2-librespot")
-		copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache)
+		copyLogin(filepath.Join(spotifyApp, "cache"), cache)
 		log, err := os.OpenFile("/tmp/q2-catalog.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
 			return
 		}
 		childCtx, cancel := context.WithCancel(ctx)
-		args := []string{"--disable-discovery", "--name", "Q2-Catalog", "--cache", catalogCache,
+		args := []string{"--disable-discovery", "--name", "Q2-Catalog", "--cache", cache,
 			"--browse-socket", catalogSocket, "--control-socket", catalogControlPath, "--status-file", catalogStatePath,
 			"--backend", "pipe"}
 		command := exec.CommandContext(childCtx, binary, args...)
@@ -89,10 +102,11 @@ func runCatalog(ctx context.Context) {
 // catalogInstalled reports whether Snapify can browse: the Spotify card app is on the card and a
 // login, the app's or Snapify's copy of it, is there.
 func catalogInstalled() bool {
+	spotifyApp := spotifyDir(cardRoot)
 	if _, err := os.Stat(filepath.Join(spotifyApp, "q2-librespot")); err != nil {
 		return false
 	}
-	return copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache)
+	return copyLogin(filepath.Join(spotifyApp, "cache"), catalogCache())
 }
 
 // copyLogin brings the Spotify app's saved login (librespot's credentials.json) into Snapify's
