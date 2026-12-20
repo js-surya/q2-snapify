@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## q2-v0.4 — 2026-12-20
 
 - Browsing and search keep working after Q2 Pod moves the Spotify app into
   the hidden `.q2/apps` folder (Spotify q2-v1.13 on Q2 Pod 2.0.6).
