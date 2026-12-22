@@ -22,7 +22,7 @@ running Encore.
 | | |
 |---|---|
 | **Q2** | A Shanling Q2 on **Q2 Pod 2.0.2** or later, with wired headphones, Bluetooth headphones or a USB DAC |
-| **Spotify app** | The **Spotify** card app from the Q2's App Store, signed in once. Snapify browses with it |
+| **A way to browse** | The **Spotify** card app from the Q2's App Store, signed in once. Or, without it, [your own Spotify app](docs/own-spotify-app.md), made on Spotify's site in about three minutes |
 | **Spotify account** | **Spotify Premium**, and your own **Soloist API key** ([how to get one](#get-a-soloist-api-key)) |
 | **Server** | A **64-bit Linux machine** that stays on, such as a Raspberry Pi 4 or 5, with **Docker** ([install it](#2-on-the-server-install-docker)). On a Mac or Windows PC, use a [Linux VM](docs/server-setup.md#mac-or-windows) |
 | **Recommended** | **Q2 Vault** from the App Store, which seals the Encore token |
@@ -33,7 +33,9 @@ You don't need Encore yet: the setup script installs it if it isn't there.
 
 ### 1. On the Q2: install the apps
 
-1. Install **Spotify** from the Q2's App Store, open it once and sign in.
+1. Install **Spotify** from the Q2's App Store, open it once and sign in. To
+   browse without it, skip this and later use
+   [your own Spotify app](docs/own-spotify-app.md).
 2. Download `q2-snapify.zip` from
    [Releases](https://github.com/js-surya/q2-snapify/releases/latest) and
    extract it at the root of the Q2's SD card
@@ -74,14 +76,13 @@ The script works in six steps and shows each one:
 | 3 · Settings for unaltered audio | Nothing |
 | 4 · Pair with Spotify | On your phone: Spotify → devices icon → pick **Snapify** → play anything |
 | 5 · Checks | Nothing: each check shows ✓ |
-| 6 · Link your Q2 | On the Q2: **Snapify → Settings → Set up from your phone**. Type its address and PIN into the script |
+| 6 · Link your Q2 | On the Q2: **Snapify → Settings → Server → Link from your phone**. Type its address and PIN into the script |
 
 Details, Tailscale and troubleshooting: [server setup](docs/server-setup.md).
 
 ### 4. Play
 
-Play a song from **Snapify** on the Q2. **Snapify → Settings → Snapcast
-connection → Playback preferences** shows `16-bit · unaltered` or
+Play a song from **Snapify** on the Q2. **Snapify → Settings → Sound** shows `16-bit · unaltered` or
 `24-bit · unaltered` for the playing track.
 
 ## Uninstall
@@ -161,7 +162,9 @@ Snapify runs on the Q2; Spotify's own player runs on your server.
 
 1. **Browse and search.** Snapify borrows the Spotify app on the Q2, which is
    signed in and knows your library, for menus, search and artwork. It only
-   reads from it.
+   reads from it. With [your own Spotify app](docs/own-spotify-app.md) it asks
+   Spotify itself instead, and doesn't need the app on the Q2. Its sign-in stays
+   on the Q2: see [what leaves it](docs/own-spotify-app.md#privacy).
 2. **Play, pause, skip, seek.** When you pick a song, Snapify sends the
    command to **Encore** on your server, with the token only your Q2 has.
 3. **Lossless music.** Encore has **Soloist**, Spotify's official player,
@@ -235,7 +238,8 @@ Packaging uses explicit file lists. Runtime settings and saved sessions are excl
 
 ## Project scope
 
-Snapify is its own card app in `.snapify`. It reads the Spotify card app's
+Snapify is its own card app in `.snapify`. Unless you browse with your own
+Spotify app, it reads the Spotify card app's
 librespot and a copy of its login, and changes nothing in the Spotify app's
 folder (`.librespot`, or `.q2/apps/librespot` once Q2 Pod has moved it),
 upstream q2-librespot or Q2 Pod firmware. The server setup uses Encore's stock image. See [NOTICE](NOTICE) and the included

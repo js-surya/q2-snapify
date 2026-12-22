@@ -19,7 +19,6 @@ import (
 
 // Snapify is the source card app snapify (Q2 Pod 2.0.2): the firmware reads its status file,
 // sends its keys to its socket and asks its pages on its browse socket.
-const nativeState = "/tmp/q2-snapify.state"
 const nativeSocket = "/tmp/q2-snapify.sock"
 const cardSocket = "/tmp/q2-snapify.browse.sock"
 
@@ -95,7 +94,7 @@ func writeNativeState(v nativeView, playing bool, cover bool) error {
 	if cover {
 		flag = 1
 	}
-	return atomicWrite(nativeState, []byte(fmt.Sprintf("state=%s\ntrack=%s\ntitle=%s\nartist=%s\nalbum=%s\nduration=%d\nposition=%d\nat=%d\ncover=%d\n", state, clean(v.Track), clean(v.Title), clean(v.Artist), clean(v.Album), v.Duration, max(0, min(v.Position, v.Duration)), monotonicMS(), flag)))
+	return status.setPlayer(fmt.Sprintf("state=%s\ntrack=%s\ntitle=%s\nartist=%s\nalbum=%s\nduration=%d\nposition=%d\nat=%d\ncover=%d\n", state, clean(v.Track), clean(v.Title), clean(v.Artist), clean(v.Album), v.Duration, max(0, min(v.Position, v.Duration)), monotonicMS(), flag))
 }
 
 func nativeBrowse(ctx context.Context, op string, args []string) q2spot.Reply {
@@ -188,7 +187,7 @@ func runNative(ctx context.Context) error {
 		}
 	}
 	defer stopAudio()
-	defer atomicWrite(nativeState, []byte("state=none\n"))
+	defer status.setPlayer("state=none\n")
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	poll := make(chan time.Time, 1)
@@ -276,7 +275,7 @@ func runNative(ctx context.Context) error {
 			}
 			if view.Cover != "" && covered != view.Track {
 				if b, err := os.ReadFile(view.Cover); err == nil {
-					if atomicWrite(nativeState+".jpg", b) == nil {
+					if atomicWrite(status.path+".jpg", b) == nil {
 						covered = view.Track
 					}
 				}

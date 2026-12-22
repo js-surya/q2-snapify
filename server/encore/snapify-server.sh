@@ -247,7 +247,7 @@ link_q2() {
 	suggest="ws://$(lan_ip)$([ "$PORT" = 80 ] || echo ":$PORT")"
 	# Behind a proxy there's nothing to suggest: only its address works.
 	[ "$LOCAL_ONLY" = 0 ] || suggest=
-	say "On the Q2: Snapify → Settings → Set up from your phone."
+	say "On the Q2: Snapify → Settings → Server → Link from your phone."
 	say "It shows an address and a PIN."
 	ask q2 "Q2 address shown (like 192.168.1.50:8888)"
 	ask pin "PIN"
@@ -331,7 +331,7 @@ undo() {
 	IFS=: read -ra list <<<"$files"
 	for f in "${list[@]}"; do args+=(-f "$f"); done
 	compose ${args[@]+"${args[@]}"} up -d >/dev/null 2>&1 || die "Encore didn't start. See: cd $DIR && docker compose logs"
-	ok "Encore is back to how it was. On the Q2, Snapify → Settings can clear the Encore address."
+	ok "Encore is back to how it was. On the Q2, Snapify → Settings → Server can clear the Encore address."
 }
 
 # A Spotify device name: printable, short, nothing a shell or YAML could misread.
@@ -465,8 +465,8 @@ main() {
 
 	step "Link your Q2"
 	link_q2 || exit 1
-	printf '\n%sDone.%s Play a song from Snapify on the Q2. Snapify → Settings → Snapcast connection\n' "$bold" "$off"
-	printf '→ Playback preferences shows "16-bit · unaltered" or "24-bit · unaltered".\n'
+	printf '\n%sDone.%s Play a song from Snapify on the Q2. Snapify → Settings → Sound\n' "$bold" "$off"
+	printf 'shows "16-bit · unaltered" or "24-bit · unaltered".\n'
 }
 
 # Sourced (tests/server-script.sh): define the functions, run nothing.

@@ -118,15 +118,15 @@ curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 \
 ```
 
 `<port>` is the port of Encore's console (`proxy.listen` in `config.yaml`, 80 by
-default). On the Q2, play a song: Playback preferences should show
+default). On the Q2, play a song: Snapify → Settings → Sound should show
 "16-bit · unaltered" or "24-bit · unaltered".
 
 ## 5. Connect the Q2
 
-In **Snapify → Settings**, set **Encore WebSocket** to your Encore
+In **Snapify → Settings → Server**, set **Encore address** to your Encore
 address (`ws://192.168.1.20:<port>` on a LAN, `wss://...` through HTTPS) and
-**Encore control token** to `proxy.token` from `config.yaml` (also under
-**Settings → Soloist**). Leave **Snapcast connection → Primary Snapcast server**
+**Control token** to `proxy.token` from `config.yaml` (also under
+**Settings → Soloist**). Leave **Server → Snapcast server**
 blank: Snapify then takes audio from the same address at `/stream`. Or run the
 script with `--link` from a machine on the Q2's Wi-Fi.
 
@@ -168,8 +168,7 @@ on the one address.
 `proxy_read_timeout`. The Caddy and nginx settings are standard WebSocket
 proxying; they weren't tested with Snapify.
 
-On the Q2, use `wss://encore.your-tailnet.ts.net` (your own name) as the Encore
-WebSocket and leave the Snapcast server blank. A tailnet address needs the
+On the Q2, use `wss://encore.your-tailnet.ts.net` (your own name) as the Encore address and leave the Snapcast server blank. A tailnet address needs the
 [Q2 Tailscale](https://github.com/js-surya/q2-tailscale) card app. Its userspace
 networking used about 40% of the Q2's CPU for this 2.8 Mbit/s stream, against
 about 1% on the LAN, so it costs battery. At home, a LAN address is lighter.

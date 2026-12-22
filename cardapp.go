@@ -26,8 +26,7 @@ var cardMenu = [][2]string{
 	{"albums", "Albums"},
 	{"artists", "Artists"},
 	{"queue", "Queue"},
-	{"settings", "Playback Settings"},
-	{"account", "Account"},
+	{"settings", "Playback"},
 }
 
 func cardItem(kind, uri, context, title, subtitle string) q2spot.Row {
@@ -149,16 +148,25 @@ var browseOps = map[string]bool{
 // Settings (Setup's own levels, whose first is its menu) through setup. spotify is whether the
 // Spotify card app's librespot is on the card to browse with.
 func routeCard(op string, args []string, setup, browse func(string, []string) q2spot.Reply, nowPlaying, spotify bool) q2spot.Reply {
-	settings := cardItem("list", "app-settings", "", "Settings", "Encore, Snapcast and playback")
+	settings := cardItem("list", "app-settings", "", "Settings", "")
 	switch {
 	case op == "menu" && !spotify:
-		return cardPage(info("Install Spotify from the App Store", "Open it once and sign in, then Snapify browses with it"), settings)
+		return cardPage(info("Install Spotify from the App Store", "Open it once and sign in, then Snapify browses with it"),
+			cardItem("list", "web-setup", "", "Or browse without it", "With your own Spotify developer app"), settings)
 	case op == "menu":
 		r := cardBrowse(op, args, browse, nowPlaying)
 		r.Rows = append(r.Rows, settings)
 		return r
 	case op == "app-settings":
 		return setup("menu", nil)
+	case op == "account" && !spotify:
+		return setup("web-setup", nil)
+	case op == "account":
+		r := cardBrowse(op, args, browse, nowPlaying)
+		if r.Status == "ok" {
+			r.Rows = append(r.Rows, cardItem("list", "web-setup", "", "Use your own Spotify app instead", ""))
+		}
+		return r
 	case browseOps[op]:
 		return cardBrowse(op, args, browse, nowPlaying)
 	}
@@ -185,7 +193,12 @@ func cardRoute(ctx context.Context, op string, args []string) q2spot.Reply {
 		return r
 	}
 	browse := func(op string, args []string) q2spot.Reply { return nativeBrowse(ctx, op, args) }
-	r := routeCard(op, args, setup, browse, firmwareCaps("nowplaying"), catalogInstalled())
+	var r q2spot.Reply
+	if webOn.Load() {
+		r = routeWeb(op, args, setup, browse, firmwareCaps("nowplaying"))
+	} else {
+		r = routeCard(op, args, setup, browse, firmwareCaps("nowplaying"), catalogInstalled())
+	}
 	if op == "menu" && r.Status == "ok" {
 		placeMenuIcons(artDir, r.Rows)
 	}

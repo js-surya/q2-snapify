@@ -118,3 +118,31 @@ func TestSetupPIN(t *testing.T) {
 		}
 	}
 }
+
+// A page under no-referrer posts its form with "Origin: null", which setup refuses.
+func TestSetupPageLetsBrowsersSendTheirOrigin(t *testing.T) {
+	const host = "192.168.10.2:8888"
+	w := httptest.NewRecorder()
+	setupHandler(host, "pin", nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://"+host+"/setup/pin", nil))
+	if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy = %q", got)
+	}
+}
+
+// The server script prints the reply body when linking fails, so a client that
+// doesn't ask for HTML gets the bare message, and a browser still gets the page.
+func TestServerScriptGetsPlainTextErrors(t *testing.T) {
+	h := setupHandler("10.0.0.5:8888", "548001", func(string, string, string) error { return nil }, nil)
+	for _, accept := range []string{"*/*", "text/html,application/xhtml+xml,*/*;q=0.8"} {
+		r := httptest.NewRequest(http.MethodPost, "http://10.0.0.5:8888/setup/548001", strings.NewReader("encore=nope&token=t0k"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", accept)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		body, html := w.Body.String(), strings.Contains(accept, "text/html")
+		if w.Code != http.StatusBadRequest || strings.Contains(body, "<") == !html ||
+			!strings.Contains(body, "Enter a valid Encore WebSocket address and control token.") {
+			t.Fatalf("Accept %q: %d %q", accept, w.Code, body)
+		}
+	}
+}

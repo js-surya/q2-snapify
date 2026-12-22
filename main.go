@@ -30,6 +30,9 @@ type settings struct {
 	Server    string          `json:"server"`
 	ID        string          `json:"id"`
 	Audio     playbackOptions `json:"audio,omitempty"`
+	// The user's own Spotify app and when they signed in with it, in Unix seconds; 0 is signed out.
+	SpotifyClient string `json:"spotify_client_id,omitempty"`
+	SpotifySince  int64  `json:"spotify_since,omitempty"`
 }
 
 // serverAddress is the Primary Snapcast server field: blank means audio
@@ -139,7 +142,24 @@ func serve(ctx context.Context, path string) error {
 	snapcastHTTP = &http.Client{Transport: httpClient.Transport}
 	nativeArt, _ := newArtwork(ctx, httpClient)
 	encore := &encoreClient{graceUntil: time.Now().Add(encoreStartupGrace)}
+	encore.web = newWebBrowser(httpClient, spotifyTokens,
+		func() (settings, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return load(path)
+		},
+		func(change func(*settings)) error {
+			mu.Lock()
+			defer mu.Unlock()
+			s, err := load(path)
+			if err != nil {
+				return err
+			}
+			change(&s)
+			return save(path, s)
+		})
 	go encore.run(ctx, httpClient, path)
+	go spotifyTokens.moveIntoVault(ctx, 30*time.Second)
 	go encoreTokens.moveIntoVault(ctx, 30*time.Second)
 	phone := new(phoneSetup)
 	defer phone.close()
@@ -212,6 +232,18 @@ func serve(ctx context.Context, path string) error {
 			}
 			return reply()
 		}
+		if op == "web-phone" {
+			if err := phone.startWeb(ctx, s.SpotifyClient, encore.web); err != nil {
+				return fail(err)
+			}
+			return reply()
+		}
+		if op == "web-signout" {
+			if err := encore.web.signOut(); err != nil {
+				return fail(err)
+			}
+			return reply()
+		}
 		if op == "phone-cancel" {
 			phone.close()
 			return reply()
@@ -254,6 +286,8 @@ func serve(ctx context.Context, path string) error {
 			return reply(q2spot.Row{Kind: "info", Context: string(b)})
 		}
 		switch op {
+		case "web-setup":
+			return encore.web.webRows(ctx, s, phone.active("spotify"))
 		case "maintenance":
 			return reply(action("diagnose", "Test connection and save diagnostics", ""))
 		case "diagnose":
@@ -279,28 +313,17 @@ func serve(ctx context.Context, path string) error {
 			time.AfterFunc(250*time.Millisecond, cancel)
 			return q2spot.Reply{Status: "ok"}
 		case "menu":
-			setupRows := []q2spot.Row{action("setup-phone", "Set up from your phone", "")}
-			if phone.active() {
-				setupRows = []q2spot.Row{{Kind: "remote", Title: "Scan to configure Encore"}, action("phone-cancel", "Cancel phone setup", "")}
-			}
+			status := ""
 			if s.EncoreURL != "" {
-				return q2spot.Reply{Status: "ok", Message: "refresh", Rows: append(setupRows, []q2spot.Row{
-					info("Encore", encore.status()),
-					q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Subtitle: s.EncoreURL, Position: s.EncoreURL},
-					q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
-					list("audio", "Snapcast connection", "", ""),
-					list("maintenance", "Maintenance", "", ""),
-					versionRow(),
-				}...)}
+				status = encore.status()
 			}
-			return reply(append(setupRows, []q2spot.Row{
-				info("Set up Encore", "Run the server script, or enter its address and token"),
-				q2spot.Row{Kind: "field", URI: "encore-url", Title: "Encore WebSocket", Position: s.EncoreURL},
-				q2spot.Row{Kind: "field", URI: "encore-token", Title: "Encore control token", Subtitle: encoreTokens.where()},
-				list("audio", "Snapcast connection", "", ""),
-				list("maintenance", "Maintenance", "", ""),
-				versionRow(),
-			}...)...)
+			return q2spot.Reply{Status: "ok", Message: "refresh", Rows: settingsMenu(s, status, catalogInstalled())}
+		case "connection":
+			status := ""
+			if s.EncoreURL != "" {
+				status = encore.status()
+			}
+			return q2spot.Reply{Status: "ok", Message: "refresh", Rows: connectionRows(s, status, phone.active("setup"), encoreTokens.where())}
 
 		case "audio":
 			label := s.activeServer()
@@ -318,17 +341,9 @@ func serve(ctx context.Context, path string) error {
 			}
 			return reply(rows...)
 		case "audio-options":
-			p := s.Audio.normalized()
-			depth := "Source bit depth"
-			if p.OutputBits == 16 {
-				depth = "16-bit output"
-			}
-			rows := bitPerfectRows(p, recentDepth())
-			return reply(append(rows, info("Network buffer", fmt.Sprintf("%d ms", p.BufferMS)),
-				action("buffer", "Low latency · 150 ms", "150"), action("buffer", "Balanced · 350 ms", "350"), action("buffer", "High stability · 800 ms", "800"),
-				info("Wired output", depth), action("depth", "Preserve source bit depth", "0"), action("depth", "Use 16-bit output", "16"),
-				info("Headroom", fmt.Sprintf("%d dB", p.TrimDB)), action("trim", "No digital trim", "0"), action("trim", "Headroom · -3 dB", "-3"), action("trim", "Headroom · -6 dB", "-6"),
-				q2spot.Row{Kind: "field", URI: "sync-offset", Title: "Extra sync delay (ms)", Position: strconv.Itoa(p.SyncOffsetMS)})...)
+			return reply(soundRows(s.Audio.normalized(), recentDepth())...)
+		case "sound-volume", "sound-buffer", "sound-depth", "sound-trim":
+			return q2spot.Reply{Status: "ok", Message: "refresh", Rows: soundChoices(op, s.Audio.normalized())}
 		case "spotify-volume":
 			if len(args) != 1 {
 				return failure("Choose how Spotify volume works")
@@ -387,13 +402,17 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	path := filepath.Join(filepath.Dir(exe), "settings.json")
+	if s, err := load(path); err == nil {
+		s.shareWeb()
+	}
 	// One card app: the player and page (runNative) beside Settings (serve), which it asks.
 	go func() {
 		if err := runNative(ctx); err != nil {
 			log.Printf("player: %v", err)
 		}
 	}()
-	return serve(ctx, filepath.Join(filepath.Dir(exe), "settings.json"))
+	return serve(ctx, path)
 }
 
 func main() {

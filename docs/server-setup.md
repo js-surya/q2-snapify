@@ -108,7 +108,7 @@ are skipped with a ✓.
 
 ### Step 6: link your Q2
 
-1. On the Q2, open **Snapify → Settings → Set up from your phone**. It shows an
+1. On the Q2, open **Snapify → Settings → Server → Link from your phone**. It shows an
    address (like `192.168.1.50:8888`) and a six-digit PIN.
 2. Type the address and the PIN into the script.
 3. The script asks for the address the Q2 should use to reach Encore:
@@ -122,8 +122,7 @@ installed, or on the card until you install Vault.
 
 ### Done
 
-Play a song from **Snapify** on the Q2. Then open **Snapify → Settings →
-Snapcast connection → Playback preferences**: **Receiving** shows
+Play a song from **Snapify** on the Q2. Then open **Snapify → Settings → Sound**: **Receiving** shows
 `16-bit · unaltered` or `24-bit · unaltered` for the playing track.
 
 ## Later: run again, link, undo
@@ -146,7 +145,7 @@ Run it again after an Encore update if the Q2 goes silent.
 `--undo` restores your `config.yaml`, Spotify's preferences, your Compose files
 and `.env`, starts Encore as it was, and deletes the script's backups (they
 hold your Soloist key and control token). To stop the Q2 using this server,
-clear the Encore address in **Snapify → Settings**, or use the Spotify app.
+clear the Encore address in **Snapify → Settings → Server**, or use the Spotify app.
 
 ## Link from another network
 
@@ -154,11 +153,10 @@ The Q2's setup page answers on its own Wi-Fi address only, so step 6 needs the
 server and the Q2 on the same network. If they aren't, steps 1 to 5 are still
 done: give the Q2 the values yourself.
 
-- **With a phone on the Q2's Wi-Fi:** open **Snapify → Settings → Set up from
-  your phone** on the Q2, scan the code, and type the address and token into
+- **With a phone on the Q2's Wi-Fi:** open **Snapify → Settings → Server → Link from your phone** on the Q2, scan the code, and type the address and token into
   the form.
-- **On the Q2:** in **Snapify → Settings**, set **Encore WebSocket**, then
-  **Encore control token**.
+- **On the Q2:** in **Snapify → Settings → Server**, set **Encore address**, then
+  **Control token**.
 
 The control token is `proxy.token` in Encore's `config.yaml`, also shown under
 **Settings → Soloist** in Encore's console. It's not the console password or
@@ -221,7 +219,7 @@ script doesn't change it.
 | A check shows ✗ | `cd ~/encore && docker compose logs --tail 50` |
 | Pairing never finishes | The phone is on the same Wi-Fi, not a guest network |
 | "Couldn't reach the Q2" | Same Wi-Fi, the setup page still open on the Q2 (it closes after 5 minutes), no client isolation. Or [link from another network](#link-from-another-network) |
-| "Wrong PIN, or setup ended" | Open **Set up from your phone** again: five wrong PINs end it |
+| "Wrong PIN, or setup ended" | Open **Link from your phone** again: five wrong PINs end it |
 | Q2 shows "Altered" | Spotify's volume or normalization was changed from another device, or the track isn't lossless |
 | Silence after an Encore update | Run the script again |
 | You pressed Ctrl-C midway | Encore is started again for you. Run the script again, or `--undo` |

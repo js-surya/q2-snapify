@@ -67,7 +67,7 @@ func TestCardMenuListsTheBrowserAndSnapify(t *testing.T) {
 	if !reflect.DeepEqual(kinds[:2], []string{"search", "nowplaying"}) {
 		t.Fatalf("menu starts %v", kinds)
 	}
-	for _, want := range []string{"liked", "playlists", "albums", "artists", "queue", "settings", "account", "app-settings"} {
+	for _, want := range []string{"liked", "playlists", "albums", "artists", "queue", "settings", "app-settings"} {
 		found := false
 		for _, u := range uris {
 			found = found || u == want
@@ -77,6 +77,9 @@ func TestCardMenuListsTheBrowserAndSnapify(t *testing.T) {
 		}
 	}
 	for _, u := range uris {
+		if u == "account" {
+			t.Fatal("Account belongs in Settings, not beside it")
+		}
 		if u == "downloads" || u == "album" {
 			t.Fatalf("menu still lists %q: downloads and Local Spotify are the Spotify app's", u)
 		}
@@ -180,7 +183,7 @@ func TestCardRouteSendsSettingsToSetup(t *testing.T) {
 
 func TestCardMenuWithoutSpotify(t *testing.T) {
 	r := routeCard("menu", nil, nil, nil, false, false)
-	if r.Status != "ok" || len(r.Rows) != 2 || r.Rows[0].Kind != "info" || r.Rows[1].URI != "app-settings" {
+	if r.Status != "ok" || len(r.Rows) != 3 || r.Rows[0].Kind != "info" || r.Rows[1].URI != "web-setup" || r.Rows[2].URI != "app-settings" {
 		t.Fatalf("menu without the Spotify app = %#v", r)
 	}
 }
@@ -210,5 +213,24 @@ func TestCardOpsFitTheFirmware(t *testing.T) {
 		if len(op) > 15 {
 			t.Fatalf("browse op %q is too long", op)
 		}
+	}
+}
+
+// Settings' Spotify account row asks "account": with no Spotify card app that is the own-app page,
+// and the card app's account page offers the own app too.
+func TestSpotifyAccountWorksEitherWay(t *testing.T) {
+	var asked []string
+	setup := func(op string, _ []string) q2spot.Reply { asked = append(asked, op); return q2spot.Reply{Status: "ok"} }
+	browse := func(op string, _ []string) q2spot.Reply {
+		asked = append(asked, "browse:"+op)
+		return q2spot.Reply{Status: "ok", Rows: []q2spot.Row{{Kind: "account", Title: "Signed in"}}}
+	}
+	routeCard("account", nil, setup, browse, false, false)
+	r := routeCard("account", nil, setup, browse, false, true)
+	if !reflect.DeepEqual(asked, []string{"web-setup", "browse:account"}) {
+		t.Fatalf("asked %v", asked)
+	}
+	if last := r.Rows[len(r.Rows)-1]; last.URI != "web-setup" || last.Title != "Use your own Spotify app instead" {
+		t.Fatalf("the card app's account page ends %#v", last)
 	}
 }

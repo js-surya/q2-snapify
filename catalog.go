@@ -39,6 +39,14 @@ const (
 func runCatalog(ctx context.Context) {
 	const mode = "encore" // the helper only browses; Encore plays
 	for ctx.Err() == nil {
+		if webOn.Load() { // Snapify browses by itself: leave the helper's memory free
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			continue
+		}
 		spotifyApp, cache := spotifyDir(cardRoot), catalogCache()
 		binary := filepath.Join(spotifyApp, "q2-librespot")
 		copyLogin(filepath.Join(spotifyApp, "cache"), cache)
@@ -76,6 +84,11 @@ func runCatalog(ctx context.Context) {
 				case <-exited:
 					break child
 				case <-ticker.C:
+					if webOn.Load() {
+						cancel()
+						<-exited
+						break child
+					}
 					if !ready {
 						if _, err := os.Stat(catalogSocket); err == nil {
 							if atomicWrite(catalogModePath, []byte(mode+"\n")) == nil {

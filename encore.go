@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -88,6 +89,8 @@ type encoreClient struct {
 	contextURI              string
 	active                  bool
 	playMu                  sync.Mutex
+	web                     *webBrowser  // browses while webOn
+	shuffleTurn             atomic.Int64 // counts plays and shuffle presses, so an older keepShuffle stops
 }
 
 func (e *encoreClient) positionNow(now time.Time) int {
@@ -237,7 +240,7 @@ func (e *encoreClient) run(ctx context.Context, httpClient *http.Client, path st
 			if err != nil {
 				problem := problemUnreachable
 				if response != nil && (response.StatusCode == 401 || response.StatusCode == 403) {
-					problem = "Encore rejected the control token. Update it in Snapify → Settings."
+					problem = "Encore rejected the control token. Update it in Snapify → Settings → Server."
 				} else {
 					var dns *net.DNSError
 					var tlsErr *tls.CertificateVerificationError
@@ -376,6 +379,9 @@ func (e *encoreClient) browse(ctx context.Context, op string, args []string) q2s
 	case "play":
 		e.playMu.Lock()
 		defer e.playMu.Unlock()
+		if e.web != nil && webOn.Load() && len(args) > 2 && spotifyURI(arg(2)) {
+			return e.playWeb(ctx, arg(0), arg(1), arg(2))
+		}
 		if len(args) > 2 && arg(2) != "" && (strings.HasPrefix(arg(0), "spotify:playlist:") || strings.HasPrefix(arg(0), "spotify:album:")) {
 			return e.playContext(ctx, args)
 		}
@@ -414,6 +420,7 @@ func (e *encoreClient) browse(ctx context.Context, op string, args []string) q2s
 		}
 		return reply(q2spot.Row{Kind: "setting", URI: "shuffle", Title: mode}, q2spot.Row{Kind: "setting", URI: "repeat", Title: repeat})
 	case "shuffle":
+		e.shuffleTurn.Add(1)
 		return success(e.command(ctx, "set_shuffle", map[string]any{"enabled": arg(0) == "on"}))
 	case "repeat":
 		mode := arg(0)
@@ -446,6 +453,9 @@ func (e *encoreClient) browse(ctx context.Context, op string, args []string) q2s
 		return failure("Offline downloads use Local playback mode")
 	case "signout":
 		return failure("Manage the Spotify login in Local playback mode")
+	}
+	if e.web != nil && webOn.Load() {
+		return e.web.browse(ctx, op, args)
 	}
 	if err := catalogReady(ctx, "encore"); err != nil {
 		return failure("Spotify browsing is still starting. Try again.")

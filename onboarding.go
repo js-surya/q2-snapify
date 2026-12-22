@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -18,17 +17,15 @@ import (
 	"github.com/js-surya/q2-snapify/internal/qr"
 )
 
-// The phone setup page's port, and the file the Q2's QR screen reads.
-const (
-	pairingPort   = "8888"
-	pairStateFile = "/tmp/q2-snapify.state"
-)
+// pairingPort is the phone setup page's port.
+const pairingPort = "8888"
 
 type phoneSetup struct {
 	mu     sync.Mutex
 	server *http.Server
 	stop   context.CancelFunc
 	done   chan struct{}
+	page   string // "setup" or "spotify", while server is set
 }
 
 func (p *phoneSetup) close() {
@@ -42,10 +39,10 @@ func (p *phoneSetup) close() {
 	}
 }
 
-func (p *phoneSetup) active() bool {
+func (p *phoneSetup) active(page string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.server != nil
+	return p.server != nil && p.page == page
 }
 
 func setupIP() (string, error) {
@@ -68,14 +65,23 @@ func setupIP() (string, error) {
 	return "", errors.New("Connect the Q2 to Wi-Fi first")
 }
 
+// encoreReply answers the Encore form: a page for a browser, the bare message for
+// the server script, which prints it when linking fails.
+func encoreReply(w http.ResponseWriter, r *http.Request, code int, message string) {
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		writePage(w, code, encorePage, "", message)
+		return
+	}
+	http.Error(w, message, code)
+}
+
 func setupHandler(host, secret string, save func(string, string, string) error, completed func()) http.Handler {
 	var mu sync.Mutex
 	used, wrong := false, 0
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Referrer-Policy", "same-origin") // no-referrer would make the form's Origin "null"
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
 		mu.Lock()
 		defer mu.Unlock()
 		if r.Host != host || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.URL.Path, "/setup/")), []byte(secret)) != 1 || !strings.HasPrefix(r.URL.Path, "/setup/") || wrong >= maxWrongPINs {
@@ -97,8 +103,7 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 			return
 		}
 		if r.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, setupForm)
+			writePage(w, http.StatusOK, encorePage, "", "")
 			return
 		}
 		if r.Method != http.MethodPost {
@@ -113,20 +118,20 @@ func setupHandler(host, secret string, save func(string, string, string) error, 
 		}
 		endpoint, token, server := strings.TrimSpace(r.PostForm.Get("encore")), strings.TrimSpace(r.PostForm.Get("token")), strings.TrimSpace(r.PostForm.Get("snapcast"))
 		if validEncoreURL(endpoint) != nil || token == "" || len(token) > 2048 || strings.ContainsAny(token, "\r\n\x00") {
-			http.Error(w, "Enter a valid Encore WebSocket address and control token.", http.StatusBadRequest)
+			encoreReply(w, r, http.StatusBadRequest, "Enter a valid Encore WebSocket address and control token.")
 			return
 		}
 		server, err := serverAddress(server)
 		if err != nil {
-			http.Error(w, "Enter a valid Snapcast host and audio port.", http.StatusBadRequest)
+			encoreReply(w, r, http.StatusBadRequest, "Enter a valid Snapcast host and audio port.")
 			return
 		}
 		if err := save(endpoint, token, server); err != nil {
-			http.Error(w, "Could not save setup. Check the Q2 and try again.", http.StatusServiceUnavailable)
+			encoreReply(w, r, http.StatusServiceUnavailable, "Could not save setup. Check the Q2 and try again.")
 			return
 		}
 		used = true
-		fmt.Fprintln(w, "Saved. Open Snapify on your Q2 and play a song.")
+		encoreReply(w, r, http.StatusOK, "saved")
 		if completed != nil {
 			completed()
 		}
@@ -142,7 +147,32 @@ func setupPIN() string {
 	return fmt.Sprintf("%06d", n.Int64())
 }
 
+// start serves the Encore form, which the server script also posts to.
 func (p *phoneSetup) start(ctx context.Context, save func(string, string, string) error) error {
+	return p.serve(ctx, "setup", 5*time.Minute, "Scan with a phone, or enter the address and PIN in the server setup script. Expires in 5 minutes.",
+		func(host, pin string, done func()) http.Handler { return setupHandler(host, pin, save, done) })
+}
+
+// startWeb serves the Spotify sign-in, with time to make an app on Spotify's site.
+func (p *phoneSetup) startWeb(ctx context.Context, client string, w *webBrowser) error {
+	return p.serve(ctx, "spotify", 20*time.Minute, "Scan with a phone on the same Wi-Fi. Expires in 20 minutes.",
+		func(host, pin string, done func()) http.Handler { return newWebSession(host, pin, client, w, done) })
+}
+
+// pairLines is what the Q2's QR screen shows, as its status file has it.
+func pairLines(host, page, pin, note string) (string, error) {
+	link := (&url.URL{Scheme: "http", Host: host, Path: "/" + page + "/" + pin}).String()
+	code, err := qr.Encode([]byte(link))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("addr=%s\nqrsize=%d\nqr=%s\npin=%s\nnote=%s\n", host, code.Size, code.Hex(), pin, note), nil
+}
+
+func (p *phoneSetup) serve(ctx context.Context, page string, lasts time.Duration, note string, handler func(host, pin string, done func()) http.Handler) error {
+	if !p.active(page) {
+		p.close() // the other page's session: one fits on the port
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.server != nil {
@@ -158,27 +188,25 @@ func (p *phoneSetup) start(ctx context.Context, save func(string, string, string
 	}
 	secret := setupPIN()
 	host := listener.Addr().String()
-	link := (&url.URL{Scheme: "http", Host: host, Path: "/setup/" + secret}).String()
-	code, err := qr.Encode([]byte(link))
+	lines, err := pairLines(host, page, secret, note)
+	if err == nil {
+		err = status.setPair(lines)
+	}
 	if err != nil {
 		listener.Close()
 		return err
 	}
-	if err := atomicWrite(pairStateFile, []byte(fmt.Sprintf("addr=%s\nqrsize=%d\nqr=%s\npin=%s\nnote=Scan with a phone, or enter the address and PIN in the server setup script. Expires in 5 minutes.\n", host, code.Size, code.Hex(), secret))); err != nil {
-		listener.Close()
-		return err
-	}
-	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	setupCtx, cancel := context.WithTimeout(ctx, lasts)
 	p.stop = cancel
 	p.done = make(chan struct{})
 	done := p.done
-	server := &http.Server{ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 8192}
-	server.Handler = setupHandler(host, secret, save, func() { time.AfterFunc(300*time.Millisecond, cancel) })
-	p.server = server
+	server := &http.Server{ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, MaxHeaderBytes: 8192}
+	server.Handler = handler(host, secret, func() { time.AfterFunc(300*time.Millisecond, cancel) })
+	p.server, p.page = server, page
 	go func() {
 		<-setupCtx.Done()
 		server.Close()
-		os.Remove(pairStateFile)
+		status.setPair("")
 		p.mu.Lock()
 		if p.server == server {
 			p.server, p.stop = nil, nil
@@ -189,11 +217,3 @@ func (p *phoneSetup) start(ctx context.Context, save func(string, string, string
 	go func() { server.Serve(listener); cancel() }()
 	return nil
 }
-
-const setupForm = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Snapify setup</title>
-<style>body{font:17px system-ui;max-width:32rem;margin:3rem auto;padding:0 1.2rem;background:#141819;color:#f3f5f3}label{display:block;margin:1.3rem 0 .4rem}input,button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.5rem;border:1px solid #737e79}button{margin-top:1.5rem;background:#c1e9b9;color:#172215;font-weight:600}p{line-height:1.5}</style>
-<h1>Connect your Q2</h1><p>Use your own Encore server and control token. The token is saved in Q2 Vault, or on the card until Vault is installed. This one-use form expires after five minutes.</p>
-<form method="post" autocomplete="off"><label for="encore">Encore WebSocket</label><input id="encore" name="encore" type="text" placeholder="wss://encore.example/" required maxlength="2048" spellcheck="false">
-<label for="token">Encore control token</label><input id="token" name="token" type="password" autocomplete="new-password" required maxlength="2048">
-<label for="snapcast">Snapcast audio address (optional)</label><input id="snapcast" name="snapcast" type="text" placeholder="Blank: audio through Encore" maxlength="255" spellcheck="false">
-<button>Save to Q2</button></form><p>Open this page only on your trusted local Wi-Fi. No account details are sent to a third-party website.</p></html>`
