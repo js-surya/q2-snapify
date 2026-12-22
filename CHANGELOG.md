@@ -1,5 +1,21 @@
 # Changelog
 
+## q2-v0.5 — 2026-12-22
+
+- **Browse without the Spotify card app.** With a free app you make on
+  Spotify's site, Snapify lists and searches your library itself, through
+  Spotify's Web API, and never uses librespot. Set it up from your phone in
+  **Settings → Account**. See [your own Spotify app](docs/own-spotify-app.md),
+  including what stays private and Spotify's limits.
+- **Simpler Settings:** Account, Sound, Server and Version. Sound has a row per
+  setting with its value, and each opens its choices. The shuffle and repeat
+  page is called Playback.
+- The phone setup pages have a new look and say what stays on the Q2.
+- Fixed: the Q2 refused the Encore form when it was filled in on the phone's
+  browser. Linking with the server script was not affected.
+- Fixed: the code to scan could fail to show on the Q2 while the player's
+  status was being written.
+
 ## q2-v0.4 — 2026-12-20
 
 - Browsing and search keep working after Q2 Pod moves the Spotify app into
