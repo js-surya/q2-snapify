@@ -1,5 +1,14 @@
 # Changelog
 
+## q2-v0.6 — 2026-12-30
+
+- Fixed: when Q2 Vault was installed but not running, Snapify asked to sign
+  in to Spotify again and to save the Encore control token, though both were
+  still sealed in Vault. It now says **Vault isn't running**, Settings →
+  Server says the same, and Snapify connects once Vault starts. Vault didn't
+  start on Q2 Pod with more than 64 card apps on the card: it lists no more,
+  and Vault may be one it leaves out.
+
 ## q2-v0.5 — 2026-12-22
 
 - **Browse without the Spotify card app.** With a free app you make on

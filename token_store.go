@@ -34,6 +34,17 @@ func fallsBack(err error) bool {
 	return errors.Is(err, vault.ErrNoVault) || errors.Is(err, vault.ErrNotVault) || errors.Is(err, vault.ErrUnavailable)
 }
 
+// errVaultDown: Vault is installed but not answering, so the token is most likely sealed there.
+// Saying "sign in again" sent a user to sign in while Vault only hadn't started (Q2 Pod listed
+// no more than 64 card apps, and Vault was past them). Encore and browsing ask again on their own.
+var errVaultDown = errors.New("Vault isn't running. Open Library → Vault on the Q2.")
+
+// vaultInstalled is whether the Vault card app is on the card; a hook for tests.
+var vaultInstalled = func() bool {
+	_, err := os.Stat(vault.Installed)
+	return err == nil
+}
+
 func (s tokenStore) name() string {
 	if s.key == "" {
 		return "encore_token"
@@ -126,6 +137,9 @@ func (s tokenStore) read() (string, bool, error) {
 		return token, false, nil
 	}
 	b, err := s.get()
+	if (errors.Is(err, vault.ErrNoVault) || errors.Is(err, vault.ErrUnavailable)) && vaultInstalled() {
+		return "", false, errVaultDown
+	}
 	if err != nil || s.in(b) == "" {
 		return "", false, s.missing()
 	}
@@ -138,16 +152,21 @@ func (s tokenStore) where() string {
 	if _, err := os.Stat(s.plain); err == nil {
 		return "On the card, unencrypted: install Vault to seal it"
 	}
-	saved := make(chan bool, 1)
+	saved := make(chan string, 1)
 	go func() {
 		b, err := s.get()
-		saved <- err == nil && s.in(b) != ""
+		switch {
+		case (errors.Is(err, vault.ErrNoVault) || errors.Is(err, vault.ErrUnavailable)) && vaultInstalled():
+			saved <- "Vault isn't running"
+		case err != nil || s.in(b) == "":
+			saved <- "Not set"
+		default:
+			saved <- "Stored in Vault"
+		}
 	}()
 	select {
-	case ok := <-saved:
-		if !ok {
-			return "Not set"
-		}
+	case where := <-saved:
+		return where
 	case <-time.After(time.Second):
 	}
 	return "Stored in Vault"

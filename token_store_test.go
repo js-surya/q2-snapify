@@ -146,3 +146,38 @@ func TestTokenWhereSaysNotSetWithoutAToken(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A Vault that is installed but not answering holds the token most likely: say so, not "sign in
+// again" or "save the token", which sent a user to sign in while Vault was only not started.
+func TestTokenSaysVaultIsDownWhenItIsInstalled(t *testing.T) {
+	was := vaultInstalled
+	defer func() { vaultInstalled = was }()
+	for _, err := range []error{vault.ErrNoVault, vault.ErrUnavailable} {
+		vaultInstalled = func() bool { return true }
+		v := &fakeVault{err: err}
+		for _, s := range []tokenStore{v.store(t.TempDir()), func() tokenStore { s := v.store(t.TempDir()); s.key = "spotify_refresh"; return s }()} {
+			if _, _, got := s.read(); got != errVaultDown {
+				t.Fatalf("%v, %q: got %v, want Vault is down", err, s.name(), got)
+			}
+		}
+		// not installed: nothing saved, as before
+		vaultInstalled = func() bool { return false }
+		if _, _, got := v.store(t.TempDir()).read(); got == nil || got == errVaultDown {
+			t.Fatalf("%v without a Vault: got %v, want the missing token", err, got)
+		}
+	}
+	// a socket that isn't Vault's: not trusted to hold it, the missing token
+	vaultInstalled = func() bool { return true }
+	if _, _, got := (&fakeVault{err: vault.ErrNotVault}).store(t.TempDir()).read(); got == errVaultDown {
+		t.Fatal("a socket that isn't Vault's read as Vault being down")
+	}
+}
+
+func TestTokenWhereSaysVaultIsDown(t *testing.T) {
+	was := vaultInstalled
+	defer func() { vaultInstalled = was }()
+	vaultInstalled = func() bool { return true }
+	if got := (&fakeVault{err: vault.ErrNoVault}).store(t.TempDir()).where(); got != "Vault isn't running" {
+		t.Fatalf("where = %q", got)
+	}
+}
